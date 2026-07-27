@@ -1,0 +1,26 @@
+# Geospatial data — never commit. Multi-GB LAZ/DEM downloads and derived rasters.
+data/
+*.laz
+*.las
+*.tif
+*.tiff
+*.vrt
+*.gpkg
+*.gpkg-shm
+*.gpkg-wal
+
+# Session artifacts (per global CLAUDE.md: ephemeral, never committed)
+decision-log.md
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.ipynb_checkpoints/
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
+
+# macOS
+.DS_Store
