@@ -158,6 +158,13 @@ adjacent mound of displaced material, and that paired signature is the main disc
 natural depressions (treefall pits, boulder hollows, drainage features). Whether pairing works is the
 single largest technical risk in the project — without it, candidate lists drown in false positives.
 
+`detect/` also produces a **coverage raster**: ground-return density per cell, computed from the
+point cloud. Under dense canopy some cells receive few or no ground returns, and the detector will
+report no candidates there — which in the output is otherwise indistinguishable from "no candidates
+exist there." Every negative result must therefore carry a confidence derived from this raster. The
+map of *where we cannot see* is nearly as valuable as the candidate list: it is where a lost working
+could still be hiding despite the model finding nothing.
+
 **`evidence/`** — each layer is a named function producing a normalized 0–1 raster *plus a written
 rationale*: proximity to late intrusive centers, granite facies from SGMC/CGS, lineament and
 fracture-intersection density from the DEM, detected-workings density (the feedback edge from
@@ -185,11 +192,12 @@ Primary output is a GeoPackage opened in QGIS. No web UI.
    USGS. Standard ground filters are tuned to produce smooth terrain and will smooth away a 0.3 m
    depression — precisely the signal being hunted.
 4. `terrain` derivatives at 0.5 m.
-5. `detect` produces candidates.
+5. `detect` produces candidates **and the coverage raster** (ground-return density per cell).
 6. Score against ground truth: USMIN symbols in AOI, mindat coordinates, georeferenced historical
    topos.
 7. Tune thresholds in config; inspect top false positives.
-8. Write to the target register.
+8. Write to the target register, with candidates attributed by coverage confidence and the
+   low-coverage extent published as its own layer.
 
 **Phase (a) exit gate.** The detector must recover most known workings in the district. If it cannot
 find pits people already know about, it will not find lost ones.
