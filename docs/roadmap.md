@@ -114,6 +114,14 @@ factor, multi-azimuth hillshade. The improvement is comparing them on known work
 picking a favorite — the literature is consistent that VAT and openness variants outperform plain
 hillshade, but the margin is site-specific.
 
+The first `terrain/` plan deliberately builds only what the detector consumes — local relief, slope,
+Laplacian curvature — plus hillshade for visual adjudication at the exit gate. **Openness, sky-view
+factor, VAT, and TPI are deferred to M2**, because choosing them before the comparison exists is
+guessing at which visualization wins. Local relief is also implemented as a Gaussian high-pass
+rather than Hesse's full LRM (which interpolates a purged surface through zero crossings): one
+tunable instead of four, and M2 is where that shortcut gets tested. Curvature is total (Laplacian)
+only, with no profile/plan split, until something downstream distinguishes them.
+
 **M3. Ground-truth expansion.** The 5–20 known features are the binding constraint on everything.
 Georeferencing historical topo sheets, GLO plats, and mineral survey plats to grow that set does more
 for model quality than any algorithmic change. Treat label acquisition as first-class work, not
