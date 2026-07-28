@@ -48,3 +48,11 @@ class DetectConfig:
     # `smoothing_radius_m` is raised during calibration, which thickens the ring
     # and grows its volume.
     spoil_min_distance_radii: float = 0.8
+    # QL1 specifies 8 pulses/m2 aggregate nominal density, but only a fraction
+    # reaches the ground under ponderosa and Douglas-fir canopy, so the target
+    # sits deliberately below spec.
+    coverage_target_density: float = 4.0
+    # Below this fraction of target density a negative detection result carries
+    # no weight; the cell belongs on the "cannot see here" map rather than being
+    # read as empty ground.
+    blind_spot_threshold: float = 0.25
