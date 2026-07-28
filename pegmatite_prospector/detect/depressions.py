@@ -10,7 +10,17 @@ def fill_depressions(dem):
     Grayscale morphological reconstruction by erosion: the seed is held high
     everywhere except the border, and eroding it down against the DEM leaves
     each hollow filled to the lowest point on its rim.
+
+    Raises
+    ------
+    TypeError
+        If `dem` is not a floating-point array. Integer DEMs silently truncate
+        sub-metre depths to zero; the caller must convert upstream.
     """
+    if not np.issubdtype(dem.dtype, np.floating):
+        raise TypeError(
+            f"elevation must be floating-point metres; received dtype {dem.dtype!r}"
+        )
     seed = np.full_like(dem, dem.max())
     seed[0, :] = dem[0, :]
     seed[-1, :] = dem[-1, :]
