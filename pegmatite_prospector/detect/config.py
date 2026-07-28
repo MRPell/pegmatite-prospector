@@ -39,7 +39,12 @@ class DetectConfig:
     # measurements are truncated by their thresholds, so the window is wide.
     spoil_min_volume_ratio: float = 0.3
     spoil_max_volume_ratio: float = 4.0
-    # Spoil is adjacent to a pit, never concentric. A mound whose centroid sits
-    # closer than this many pit radii is the Gaussian high-pass ringing around
-    # the depression itself, not displaced material.
+    # Spoil sits beside a pit, never concentric with it. A candidate centred on
+    # the pit is an artefact, not a heap.
+    # Defence-in-depth, not a fix for an observed failure: at default settings
+    # the Gaussian ring around a 12 m / 1.0 m pit reaches 0.1624 m (above the
+    # height floor) but fragments into small arcs whose volume ratios are ~0.006,
+    # so the volume window already rejects it. This floor matters if
+    # `smoothing_radius_m` is raised during calibration, which thickens the ring
+    # and grows its volume.
     spoil_min_distance_radii: float = 0.8
