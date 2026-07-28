@@ -3,6 +3,7 @@ from affine import Affine
 
 from pegmatite_prospector.detect.candidates import find_candidates
 from pegmatite_prospector.detect.config import DetectConfig
+from pegmatite_prospector.detect.coverage import coverage_confidence
 from tests.synthetic import add_mound, add_pit, flat
 
 # UTM 13N-style transform: origin at 500000, 4350000, 0.5 m cells, north-up.
@@ -27,17 +28,31 @@ def test_an_unpaired_depression_is_still_reported_but_flagged_unpaired():
 
 
 def test_candidates_are_georeferenced_through_the_transform():
-    dem = add_pit(flat((200, 200)), 0.5, (100, 100), diameter=4.0, depth=0.6)
+    # Asymmetric centroid (row=60, col=140): a row/col swap would land ~40 m
+    # off in both easting and northing, which atol=1.0 must catch.
+    dem = add_pit(flat((200, 200)), 0.5, (60, 140), diameter=4.0, depth=0.6)
     candidate = find_candidates(dem, 0.5, TRANSFORM, DetectConfig())[0]
-    assert np.isclose(candidate.easting, 500000.0 + 100 * 0.5, atol=1.0)
-    assert np.isclose(candidate.northing, 4350000.0 - 100 * 0.5, atol=1.0)
+    assert np.isclose(candidate.easting, 500000.0 + 140 * 0.5, atol=1.0)
+    assert np.isclose(candidate.northing, 4350000.0 - 60 * 0.5, atol=1.0)
 
 
 def test_coverage_confidence_is_attached_when_counts_are_supplied():
-    dem = add_pit(flat((200, 200)), 0.5, (100, 100), diameter=4.0, depth=0.6)
-    counts = np.full(dem.shape, 1.0)
-    candidate = find_candidates(dem, 0.5, TRANSFORM, DetectConfig(), counts)[0]
-    assert np.isclose(candidate.coverage_confidence, 1.0)
+    # Asymmetric centroid (row=60, col=140) plus counts that vary by row only,
+    # so reading confidence[col, row] instead of confidence[row, col] lands on
+    # a genuinely different, measurable value rather than an indistinguishable one.
+    dem = add_pit(flat((200, 200)), 0.5, (60, 140), diameter=4.0, depth=0.6)
+    counts = np.arange(dem.shape[0], dtype=float)[:, None] * np.ones(dem.shape[1]) * 0.01
+    config = DetectConfig()
+    candidate = find_candidates(dem, 0.5, TRANSFORM, config, counts)[0]
+
+    row, col = candidate.depression.centroid_rc
+    confidence = coverage_confidence(counts, 0.5, config)
+    expected = confidence[round(row), round(col)]
+    transposed = confidence[round(col), round(row)]
+    # Guard the fixture itself: if this ever collapses, the test below would
+    # pass regardless of index order and the mutation would go undetected.
+    assert not np.isclose(expected, transposed)
+    assert np.isclose(candidate.coverage_confidence, expected)
 
 
 def test_confidence_is_none_when_no_counts_are_supplied():
