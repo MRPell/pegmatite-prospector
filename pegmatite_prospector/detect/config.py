@@ -30,3 +30,12 @@ class DetectConfig:
     max_slope_deg: float = 35.0
     # Trend-removal radius handed to `local_relief`.
     smoothing_radius_m: float = 5.0
+    # Spoil sits within this many pit radii of the pit centre. A miner threw
+    # material clear of the hole and no further.
+    spoil_search_radii: float = 6.0
+    # A mound below this height is ground texture, not a heap.
+    spoil_min_height_m: float = 0.15
+    # Spoil volume divided by excavated volume. Loose rock bulks up, and both
+    # measurements are truncated by their thresholds, so the window is wide.
+    spoil_min_volume_ratio: float = 0.3
+    spoil_max_volume_ratio: float = 4.0
