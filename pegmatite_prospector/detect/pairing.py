@@ -27,7 +27,7 @@ class Spoil:
     distance_m: float
 
 
-def find_spoil(dem, cellsize, depression, config):
+def find_spoil(dem, cellsize, depression, config) -> Spoil | None:
     """Return the mound best explaining `depression` as excavated, or None.
 
     Search is limited to an annulus around the pit, mounds are extracted from
@@ -52,6 +52,7 @@ def find_spoil(dem, cellsize, depression, config):
         return None
 
     cell_area = cellsize**2
+    min_separation_m = config.spoil_min_distance_radii * pit_radius_m
     best = None
     for prop in regionprops(labels):
         region = labels == prop.label
@@ -66,6 +67,8 @@ def find_spoil(dem, cellsize, depression, config):
                 (centroid[1] - depression.centroid_rc[1]) * cellsize,
             )
         )
+        if separation < min_separation_m:
+            continue
         candidate = Spoil(
             centroid_rc=centroid,
             volume_m3=volume_m3,
