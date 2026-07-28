@@ -31,8 +31,14 @@ class DetectConfig:
     # Trend-removal radius handed to `local_relief`.
     smoothing_radius_m: float = 5.0
     # Spoil sits within this many pit radii of the pit centre. A miner threw
-    # material clear of the hole and no further.
-    spoil_search_radii: float = 6.0
+    # material clear of the hole and no further. `pit radii` here means the
+    # *retained* radius from `equivalent_diameter_m`, which on sloping ground
+    # is smaller than the true excavated radius -- `depression_depth` only
+    # keeps fill below the downhill spill point (see its docstring), so a
+    # 3 m pit on an 0.08/0.04 m/m grade measures nearer 1.5 m across. The
+    # multiplier is set high enough to still reach spoil thrown clear of the
+    # true excavation, not just the retained footprint.
+    spoil_search_radii: float = 9.0
     # A mound below this height is ground texture, not a heap.
     spoil_min_height_m: float = 0.15
     # Spoil volume divided by excavated volume. Loose rock bulks up, and both

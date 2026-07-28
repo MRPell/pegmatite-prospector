@@ -136,7 +136,35 @@ thresholds *should* transfer. That is an assumption worth testing: calibrate at 
 measure recall on known workings at Crystal Peak/Lake George. If it transfers, confidence in phase
 (b) rises sharply. If it doesn't, we've learned something important cheaply.
 
----
+**M6. Mixed-scene discrimination measurement (settled).** `tests/detect/test_discrimination.py`
+built a synthetic 400x400 cell (0.5 m) scene with 5 planted workings (pit + 6 m-offset spoil mound,
+volume-conserving) and 6 planted natural depressions (pit, no mound), on a gentle 0.08/0.04 m/m
+plane. Pairing separated the two populations perfectly on the clean scene: all 5 workings paired,
+all 6 naturals unpaired, and detection recovered exactly the 11 planted depressions with zero false
+positives from the plane, the gradient, or Gaussian-ring artefacts around any pit. Getting there
+required one config change: `spoil_search_radii` moved from 6.0 to 9.0 pit radii. The reason is that
+`equivalent_diameter_m` measures *retained* depression size (`depression_depth` only fills to the
+downhill spill point — see its docstring), and on this scene's slope a nominal 3 m pit retains a
+footprint nearer 1.5 m across, shrinking the pit-radii unit the search annulus is expressed in. 6.0x
+the shrunk radius no longer reached the 6 m-offset spoil; 9.0x does, without pairing anything at 6.0x
+that shouldn't have paired.
+
+Under 5 cm Gaussian DTM noise (the D23 acquisition's tested vertical accuracy), all 5 workings still
+paired and no natural depression paired — but one planted natural pit ((330, 60) in row/col) dropped
+below `min_diameter_m`/`min_depth_m` and was lost entirely (not misclassified — just no candidate
+survives that pixel). No false pairing occurred under noise at the calibrated `spoil_search_radii`.
+
+This also settles the question Task 8's review raised: whether `spoil_min_volume_ratio` /
+`spoil_max_volume_ratio` ([0.3, 4.0]) does any real discriminating, or whether proximity and the
+0.15 m height floor carry the separation alone. On the clean scene the window is inert — nothing
+in this scene needs it, because every candidate mound is either the true 3.13x-ratio spoil heap or
+well outside the height floor. But with the volume window opened to a no-op (`[0.0, 1e9]`) and 5 cm
+noise applied, 3 of the 6 natural depressions falsely paired with noise-texture mounds at ratios
+0.078-0.103 — heights (0.156-0.188 m) that clear the 0.15 m floor and distances (1.7-6.6 m) inside
+the search annulus. Restoring the [0.3, 4.0] window rejects all three. The volume window is load-
+bearing specifically as noise robustness, even though it is inert on noise-free geometry — the
+Task 8 concern (the window is too wide to matter) is not supported; the window matters exactly under
+the noisy conditions the detector will actually see.
 
 ## Sequencing
 
