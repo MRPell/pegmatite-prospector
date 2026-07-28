@@ -17,8 +17,15 @@ class DetectConfig:
     # natural basin.
     min_diameter_m: float = 1.0
     max_diameter_m: float = 30.0
-    # 4*pi*A/P^2. A digital circle scores near 0.9; drainage lines score low.
-    min_circularity: float = 0.35
+    # axis_minor_length / axis_major_length (second-moment axis ratio).  Used
+    # instead of 4*pi*A/P^2 because perimeter-based circularity is unreliable
+    # below ~8 cells across: at that scale it inverts (round pits score higher
+    # than linear features, but only barely, and linear features can score
+    # higher than round pits on noisy edges).  The axis ratio stays monotone:
+    # 1.0 is isotropic (pit), values near 0 are linear (gully, drainage line).
+    # 0.4 admits the moderately irregular outlines of real hand-dug pits while
+    # rejecting the sub-0.2 ratios typical of drainage features.
+    min_elongation: float = 0.4
     # Nobody hand-dug a prospect pit on ground steeper than this.
     max_slope_deg: float = 35.0
     # Trend-removal radius handed to `local_relief`.

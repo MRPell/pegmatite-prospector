@@ -28,9 +28,9 @@ def test_two_separate_pits_are_reported_separately():
     assert len(find_depressions(dem, 0.5, DetectConfig())) == 2
 
 
-def test_a_circular_pit_scores_high_circularity():
+def test_a_circular_pit_is_not_elongated():
     dem = add_pit(flat((100, 100)), 0.5, (50, 50), diameter=6.0, depth=0.5)
-    assert find_depressions(dem, 0.5, DetectConfig())[0].circularity > 0.7
+    assert find_depressions(dem, 0.5, DetectConfig())[0].elongation > 0.7
 
 
 def test_reported_volume_approximates_the_analytic_volume():
@@ -40,6 +40,23 @@ def test_reported_volume_approximates_the_analytic_volume():
     # Cells below the depth threshold are excluded, so measured volume is a
     # slight underestimate.
     assert 0.75 * expected < found.volume_m3 < expected
+
+
+def test_an_elongated_trench_is_rejected_but_a_circular_pit_of_comparable_area_is_accepted():
+    # 1 m-wide (2 cells) × 8 m-long (16 cells) trench, 0.5 m deep, cut into
+    # flat ground by subtracting a constant depth from a rectangular slice.
+    # The trench is fully surrounded by flat ground, so a closed depression forms.
+    cellsize = 0.5
+    dem_trench = flat((80, 80))
+    dem_trench[38:40, 20:36] -= 0.5
+    assert find_depressions(dem_trench, cellsize, DetectConfig()) == []
+    # Control: trench is found when the elongation filter is relaxed, proving
+    # elongation is what rejects it rather than depth, diameter, or slope.
+    assert find_depressions(dem_trench, cellsize, DetectConfig(min_elongation=0.0)) != []
+    # A circular pit of comparable area (~4 m diameter) is accepted under the
+    # default config.
+    dem_pit = add_pit(flat((80, 80)), cellsize, (40, 40), diameter=4.0, depth=0.5)
+    assert len(find_depressions(dem_pit, cellsize, DetectConfig())) == 1
 
 
 def test_a_depression_on_ground_too_steep_to_dig_is_rejected():

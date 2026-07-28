@@ -2,7 +2,6 @@
 
 from dataclasses import dataclass
 
-import numpy as np
 from scipy import ndimage
 from skimage.measure import regionprops
 
@@ -18,14 +17,8 @@ class Depression:
     max_depth_m: float
     volume_m3: float
     equivalent_diameter_m: float
-    circularity: float
+    elongation: float
     mean_slope_deg: float
-
-
-def _circularity(area_px, perimeter_px):
-    if perimeter_px <= 0:
-        return 0.0
-    return float(4.0 * np.pi * area_px / perimeter_px**2)
 
 
 def find_depressions(dem, cellsize, config):
@@ -50,8 +43,12 @@ def find_depressions(dem, cellsize, config):
         equivalent_diameter_m = prop.equivalent_diameter_area * cellsize
         if not config.min_diameter_m <= equivalent_diameter_m <= config.max_diameter_m:
             continue
-        circ = _circularity(prop.area, prop.perimeter)
-        if circ < config.min_circularity:
+        elongation = (
+            prop.axis_minor_length / prop.axis_major_length
+            if prop.axis_major_length > 0
+            else 0.0
+        )
+        if elongation < config.min_elongation:
             continue
         region = labels == prop.label
         mean_slope = float(slope[region].mean())
@@ -65,7 +62,7 @@ def find_depressions(dem, cellsize, config):
                 max_depth_m=float(depth[region].max()),
                 volume_m3=float(depth[region].sum() * cell_area),
                 equivalent_diameter_m=float(equivalent_diameter_m),
-                circularity=circ,
+                elongation=float(elongation),
                 mean_slope_deg=mean_slope,
             )
         )
