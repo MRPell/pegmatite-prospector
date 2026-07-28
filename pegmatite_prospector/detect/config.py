@@ -35,9 +35,21 @@ class DetectConfig:
     # *retained* radius from `equivalent_diameter_m`, which on sloping ground
     # is smaller than the true excavated radius -- `depression_depth` only
     # keeps fill below the downhill spill point (see its docstring), so a
-    # 3 m pit on an 0.08/0.04 m/m grade measures nearer 1.5 m across. The
-    # multiplier is set high enough to still reach spoil thrown clear of the
-    # true excavation, not just the retained footprint.
+    # 3 m pit on an 0.08/0.04 m/m grade measures nearer 1.5 m across (though
+    # `min_depth_m` is a co-cause even on flat ground: a zero-slope pit still
+    # measures 2.585 m of a nominal 3.0 m). The multiplier is set high enough
+    # to still reach spoil thrown clear of the true excavation, not just the
+    # retained footprint.
+    #
+    # WARNING -- this value is not only a search reach, it is also a volume
+    # aperture: `find_spoil` clips the mound mask to `distance_m <= search_m`
+    # before summing its volume, so raising or lowering this number retunes
+    # `spoil_max_volume_ratio` too, silently. The measured true-spoil ratio
+    # saturates near 3.8 (a 4% margin under the 4.0 ceiling) once the radius
+    # is wide enough to stop clipping the mound. `test_pairing_survives_
+    # realistic_dtm_noise` only passes for radii in roughly [8.25, 9.75] --
+    # raising this further than the committed 9.0 makes noise recall *worse*,
+    # not better, because the volume ceiling gets crossed. See roadmap M7.
     spoil_search_radii: float = 9.0
     # A mound below this height is ground texture, not a heap.
     spoil_min_height_m: float = 0.15

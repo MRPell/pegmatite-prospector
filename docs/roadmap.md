@@ -145,26 +145,63 @@ positives from the plane, the gradient, or Gaussian-ring artefacts around any pi
 required one config change: `spoil_search_radii` moved from 6.0 to 9.0 pit radii. The reason is that
 `equivalent_diameter_m` measures *retained* depression size (`depression_depth` only fills to the
 downhill spill point — see its docstring), and on this scene's slope a nominal 3 m pit retains a
-footprint nearer 1.5 m across, shrinking the pit-radii unit the search annulus is expressed in. 6.0x
-the shrunk radius no longer reached the 6 m-offset spoil; 9.0x does, without pairing anything at 6.0x
-that shouldn't have paired.
+footprint nearer 1.5 m across, shrinking the pit-radii unit the search annulus is expressed in. At
+`spoil_search_radii=6.0` the search annulus fell short of the 6 m-offset spoil and **nothing** paired
+at all, workings included — this is not a specificity result, since 6.0x never got the chance to
+pair anything it shouldn't have. At 7.0x the annulus reaches the mound and pairs 5/5 workings on the
+clean scene with 0 naturals. 9.0 was chosen over 7.0 not for clean-scene reach but for noise recall
+(below) — 7.0-8.0 lose 2-4 of the 5 workings under 5 cm noise.
 
-Under 5 cm Gaussian DTM noise (the D23 acquisition's tested vertical accuracy), all 5 workings still
-paired and no natural depression paired — but one planted natural pit ((330, 60) in row/col) dropped
-below `min_diameter_m`/`min_depth_m` and was lost entirely (not misclassified — just no candidate
-survives that pixel). No false pairing occurred under noise at the calibrated `spoil_search_radii`.
+Under 5 cm Gaussian DTM noise (the D23 acquisition's tested vertical accuracy, single seed
+`20260727`), all 5 workings still paired and no natural depression paired — but one planted natural
+pit ((330, 60) in row/col) dropped below `min_diameter_m`/`min_depth_m` and was lost entirely (not
+misclassified — just no candidate survives that pixel). No false pairing occurred under noise at the
+calibrated `spoil_search_radii`, at this seed.
+
+That result is single-seed and does not generalize cleanly. A 13-seed sweep at the committed
+`spoil_search_radii=9.0` found `recalled >= 4` fails on 2 of the 13 seeds (5 and 12, both recalling
+only 3 of 5 workings). On seed 12 the volume-ratio *floor* rejected a true spoil mound (ratio 0.171 <
+0.3) — so both the aperture coupling (below) and ordinary noise variance bite. The honest statement
+is that pairing holds on roughly 11 of 13 sampled seeds under 5 cm noise, not that it holds
+unconditionally.
 
 This also settles the question Task 8's review raised: whether `spoil_min_volume_ratio` /
 `spoil_max_volume_ratio` ([0.3, 4.0]) does any real discriminating, or whether proximity and the
 0.15 m height floor carry the separation alone. On the clean scene the window is inert — nothing
-in this scene needs it, because every candidate mound is either the true 3.13x-ratio spoil heap or
-well outside the height floor. But with the volume window opened to a no-op (`[0.0, 1e9]`) and 5 cm
-noise applied, 3 of the 6 natural depressions falsely paired with noise-texture mounds at ratios
-0.078-0.103 — heights (0.156-0.188 m) that clear the 0.15 m floor and distances (1.7-6.6 m) inside
-the search annulus. Restoring the [0.3, 4.0] window rejects all three. The volume window is load-
-bearing specifically as noise robustness, even though it is inert on noise-free geometry — the
-Task 8 concern (the window is too wide to matter) is not supported; the window matters exactly under
-the noisy conditions the detector will actually see.
+in this scene needs it, because every candidate mound is either the true spoil heap (measured at a
+3.13x ratio at the committed `spoil_search_radii=9.0`, which — see M7 below — clips the mound before
+summing its volume; the unclipped ratio is 3.835) or well outside the height floor. But with the
+volume window opened to a no-op (`[0.0, 1e9]`) and 5 cm noise applied, 3 of the 6 natural depressions
+falsely paired with noise-texture mounds at ratios 0.078-0.103 — heights (0.156-0.188 m) that clear
+the 0.15 m floor and distances (1.7-6.6 m) inside the search annulus. Restoring the [0.3, 4.0] window
+rejects all three. The volume window is load-bearing specifically as noise robustness, even though it
+is inert on noise-free geometry — the Task 8 concern (the window is too wide to matter) is not
+supported; the window matters exactly under the noisy conditions the detector will actually see.
+
+**M7. `spoil_search_radii` is entangled with `spoil_max_volume_ratio` — decouple the volume aperture
+from the search radius.** `find_spoil` builds its mound mask as `(lrm > height) & (distance_m <=
+search_m)`: the search circle clips the mound *before* its volume is summed. `spoil_search_radii` is
+therefore not only a search reach but also a volume aperture, entangling it with
+`spoil_max_volume_ratio`. Measured on one unchanged mound, clean scene: at `spoil_search_radii` 7.0/
+8.0/9.0 (committed)/10.0/≥11.0 the clipped volume ratio is 0.436/1.382/3.132/3.835/3.835 (saturated).
+True spoil saturates at 3.835 against the 4.0 ceiling — a 4% margin. The coupling is non-monotone in
+its failure mode: under noise at the calibrated window, radii 10.0 recalls only 3 of 5 workings and
+radii ≥ 11.0 recalls **zero**, while a no-op volume window recalls 5 throughout every radius — proof
+the collapse is the ceiling being crossed, not distance. `test_pairing_survives_realistic_dtm_noise`
+passes only for radii in roughly [8.25, 9.75]: the committed value of 9.0 sits inside a narrow safe
+window, not a comfortably wide one.
+
+Better version: measure spoil volume over its own extent (e.g. the connected component of `lrm >
+height` capped by a separate, larger radius, or an extent independent of `spoil_search_radii`
+entirely) rather than over the search annulus used to find it, so search reach and volume aperture
+stop moving together.
+
+Trigger to revisit: before or during Devil's Head calibration, if `spoil_search_radii` needs to move
+from 9.0 for a reason unrelated to volume (e.g. real spoil sitting further than 6 m from its pit) —
+moving it will silently retune the volume aperture too. Also revisit if any real spoil mound's
+measured ratio approaches the 4.0 ceiling, since the 4% clean-scene margin leaves little room.
+
+---
 
 ## Sequencing
 

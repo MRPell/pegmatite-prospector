@@ -76,4 +76,8 @@ def test_pairing_survives_realistic_dtm_noise():
     candidates = find_candidates(_scene(noise_sigma=0.05), CELLSIZE, TRANSFORM, DetectConfig())
     paired = [c for c in candidates if c.paired]
     recalled = sum(1 for c in paired if _nearest_truth(c, WORKINGS) < _nearest_truth(c, NATURAL))
+    falsely_paired = sum(
+        1 for c in paired if _nearest_truth(c, NATURAL) < _nearest_truth(c, WORKINGS)
+    )
     assert recalled >= 4  # 5 planted workings; one may be lost to noise
+    assert falsely_paired == 0  # no natural depression may pair, even under noise
