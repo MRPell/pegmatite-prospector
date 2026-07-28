@@ -44,9 +44,7 @@ def find_depressions(dem, cellsize, config):
         if not config.min_diameter_m <= equivalent_diameter_m <= config.max_diameter_m:
             continue
         elongation = (
-            prop.axis_minor_length / prop.axis_major_length
-            if prop.axis_major_length > 0
-            else 0.0
+            prop.axis_minor_length / prop.axis_major_length if prop.axis_major_length > 0 else 0.0
         )
         if elongation < config.min_elongation:
             continue

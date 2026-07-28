@@ -18,9 +18,7 @@ def fill_depressions(dem):
         sub-metre depths to zero; the caller must convert upstream.
     """
     if not np.issubdtype(dem.dtype, np.floating):
-        raise TypeError(
-            f"elevation must be floating-point metres; received dtype {dem.dtype!r}"
-        )
+        raise TypeError(f"elevation must be floating-point metres; received dtype {dem.dtype!r}")
     seed = np.full_like(dem, dem.max())
     seed[0, :] = dem[0, :]
     seed[-1, :] = dem[-1, :]
