@@ -1,6 +1,5 @@
 """Local relief: elevation with the regional trend removed."""
 
-import numpy as np
 from scipy.ndimage import gaussian_filter
 
 
