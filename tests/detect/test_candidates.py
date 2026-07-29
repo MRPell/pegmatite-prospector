@@ -1,4 +1,5 @@
 import numpy as np
+import pytest
 from affine import Affine
 
 from pegmatite_prospector.detect.candidates import find_candidates
@@ -63,3 +64,43 @@ def test_confidence_is_none_when_no_counts_are_supplied():
 
 def test_featureless_ground_yields_no_candidates():
     assert find_candidates(flat((100, 100)), 0.5, TRANSFORM, DetectConfig()) == []
+
+
+def test_counts_larger_than_the_dem_are_rejected():
+    # Silently indexing an oversized counts array reads a real number from the
+    # wrong cell, so it never raises on its own.
+    dem = add_pit(flat((200, 200)), 0.5, (100, 100), diameter=4.0, depth=0.6)
+    counts = np.ones((400, 400))
+    with pytest.raises(ValueError, match=r"\(400, 400\).*\(200, 200\)"):
+        find_candidates(dem, 0.5, TRANSFORM, DetectConfig(), counts)
+
+
+def test_counts_smaller_than_the_dem_are_rejected():
+    dem = add_pit(flat((200, 200)), 0.5, (100, 100), diameter=4.0, depth=0.6)
+    counts = np.ones((100, 100))
+    with pytest.raises(ValueError, match=r"\(100, 100\).*\(200, 200\)"):
+        find_candidates(dem, 0.5, TRANSFORM, DetectConfig(), counts)
+
+
+def test_cellsize_disagreeing_with_the_transform_is_rejected():
+    # 1.0 m cellsize against a 0.5 m transform: eastings stay plausible while
+    # every metric attribute is out by a factor of two.
+    dem = add_pit(flat((200, 200)), 0.5, (100, 100), diameter=4.0, depth=0.6)
+    with pytest.raises(ValueError, match=r"cellsize 1\.0.*0\.5"):
+        find_candidates(dem, 1.0, TRANSFORM, DetectConfig())
+
+
+def test_non_square_transform_pixels_are_rejected():
+    # A cellsize cannot describe 0.5 x 1.0 m pixels, whatever value is passed.
+    dem = add_pit(flat((200, 200)), 0.5, (100, 100), diameter=4.0, depth=0.6)
+    anisotropic = Affine(0.5, 0.0, 500000.0, 0.0, -1.0, 4350000.0)
+    with pytest.raises(ValueError, match=r"0\.5.*1\.0"):
+        find_candidates(dem, 0.5, anisotropic, DetectConfig())
+
+
+def test_matching_shapes_and_cellsize_pass_validation():
+    dem = add_pit(flat((200, 200)), 0.5, (100, 100), diameter=4.0, depth=0.6)
+    counts = np.full(dem.shape, 2.0)
+    candidates = find_candidates(dem, 0.5, TRANSFORM, DetectConfig(), counts)
+    assert len(candidates) == 1
+    assert candidates[0].coverage_confidence is not None

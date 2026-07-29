@@ -1,10 +1,19 @@
 """Assemble depressions, spoil, and coverage into georeferenced candidates."""
 
 from dataclasses import dataclass
+from math import isclose
 
 from pegmatite_prospector.detect.coverage import coverage_confidence
 from pegmatite_prospector.detect.morphometry import Depression, find_depressions
 from pegmatite_prospector.detect.pairing import Spoil, find_spoil
+
+# Tolerance on cellsize against the transform's pixel size, relative. Wide
+# enough to absorb the ~1e-12 drift of composing windowed-read transforms, and
+# still sub-micron on a 0.5 m grid, so nothing large enough to bias a metric
+# attribute can slip through. Exact equality would false-alarm on legitimate
+# transforms; this is not a calibration threshold and does not belong in
+# `DetectConfig` with the ones that are.
+_PIXEL_SIZE_RTOL = 1e-6
 
 
 @dataclass(frozen=True)
@@ -24,7 +33,32 @@ def find_candidates(dem, cellsize, transform, config, ground_return_counts=None)
     evidence, not a precondition: a spoil heap can be ploughed out, eroded, or
     dumped outside the search annulus, and discarding those silently would hide
     real workings. Ranking uses `paired`; detection does not gate on it.
+
+    Raises `ValueError` on inconsistent inputs. This is the seam where three
+    independently-sourced things meet -- a windowed DEM read, a separately
+    derived ground-count raster, and an affine transform -- and every
+    inconsistency between them yields a confidently wrong answer rather than a
+    failure: a mismatched counts array reads confidence from the wrong cell, and
+    a cellsize disagreeing with the transform gives correct eastings beside
+    metric attributes scaled by the ratio. Nothing downstream can detect either.
     """
+    if ground_return_counts is not None and ground_return_counts.shape != dem.shape:
+        raise ValueError(
+            f"ground_return_counts shape {ground_return_counts.shape} does not match "
+            f"DEM shape {dem.shape}"
+        )
+    # `e` is negative on a north-up raster, so compare magnitudes. Both axes are
+    # checked: a transform whose pixels are not square cannot be described by a
+    # single cellsize at all, and comparing only `a` would accept it.
+    pixel_width, pixel_height = abs(transform.a), abs(transform.e)
+    if not isclose(pixel_width, pixel_height, rel_tol=_PIXEL_SIZE_RTOL):
+        raise ValueError(
+            f"transform pixels are not square: {pixel_width} x {pixel_height}; "
+            "a single cellsize cannot describe them"
+        )
+    if not isclose(cellsize, pixel_width, rel_tol=_PIXEL_SIZE_RTOL):
+        raise ValueError(f"cellsize {cellsize} does not match transform pixel size {pixel_width}")
+
     confidence = (
         coverage_confidence(ground_return_counts, cellsize, config)
         if ground_return_counts is not None
