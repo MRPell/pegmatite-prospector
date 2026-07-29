@@ -115,3 +115,26 @@ def test_a_depression_on_ground_too_steep_to_dig_is_rejected():
     retained = find_depressions(steep, 0.5, DetectConfig(max_slope_deg=90.0))
     assert len(retained) == 1
     assert retained[0].mean_slope_deg > 40.0
+
+
+def test_a_neighbouring_pits_walls_are_excluded_from_measured_ground_slope():
+    # Two 2 m pits on flat ground 2.5 m apart, so each sits inside the other's
+    # 2.0 m slope ring. Ground slope is 0, so every degree reported is artefact:
+    # the pit's own rim flare, plus -- unless the neighbour's *labelled* cells are
+    # excluded -- its walls. Excluding only this depression's own label measures
+    # 6.66 deg here against the shipped 4.87.
+    #
+    # The residual 4.87 against a lone pit's 3.20 is the neighbour's rim flare,
+    # which is unlabelled ground and correctly included. So the bound below sits
+    # between the two measurements rather than at the lone-pit value.
+    cellsize = 0.5
+    lone = add_pit(flat((150, 150)), cellsize, (75, 60), diameter=2.0, depth=0.6)
+    paired = add_pit(lone, cellsize, (75, 65), diameter=2.0, depth=0.6)
+
+    assert find_depressions(lone, cellsize, DetectConfig())[0].mean_slope_deg < 3.5
+    neighbours = find_depressions(paired, cellsize, DetectConfig())
+    # Guard the fixture: the pits must stay separate labels, or there is no
+    # neighbour label to exclude and the assertion below is vacuous.
+    assert len(neighbours) == 2
+    for depression in neighbours:
+        assert depression.mean_slope_deg < 5.5

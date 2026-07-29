@@ -19,16 +19,24 @@ class Depression:
     equivalent_diameter_m: float
     elongation: float
     # Mean slope of the ground ring around the depression, not of the depression
-    # itself. None where no ground was available to measure -- distinct from
-    # 0.0, which is a claim of flat ground.
-    mean_slope_deg: float | None
+    # itself.
+    mean_slope_deg: float
 
 
 def _ground_slope_deg(slope, labels, prop, annulus_px):
     """Mean slope over the ring of unlabelled ground around one depression.
 
-    `None` when no such ground exists. Excluding every labelled cell, not just
-    this depression's own, keeps a neighbouring pit's walls out of the average.
+    Excluding every labelled cell, not just this depression's own, keeps a
+    neighbouring pit's walls out of the average. Where a neighbour sits within
+    the ring the average is drawn from the ground that remains, so it biases
+    toward whichever side is open rather than reporting nothing.
+
+    The ring is never empty. `ndimage.label` is 4-connected, so every cell
+    orthogonally adjacent to the region is unlabelled by construction, and a
+    one-iteration dilation already reaches it. Those cells fall outside the
+    array only for a region touching the border, which `fill_depressions`
+    cannot produce: it seeds the border from the DEM itself, making border
+    depth identically zero, so no border cell ever enters `mask`.
 
     Work is confined to the depression's bounding box plus the ring width. A
     full-array dilation per depression costs several times more on a tile-sized
@@ -42,8 +50,6 @@ def _ground_slope_deg(slope, labels, prop, annulus_px):
     local_labels = labels[window]
     region = local_labels == prop.label
     annulus = ndimage.binary_dilation(region, iterations=annulus_px) & (local_labels == 0)
-    if not annulus.any():
-        return None
     return float(slope[window][annulus].mean())
 
 
@@ -78,12 +84,7 @@ def find_depressions(dem, cellsize, config):
         if elongation < config.min_elongation:
             continue
         mean_slope = _ground_slope_deg(slope, labels, prop, annulus_px)
-        # An unmeasurable ring is not evidence of steep ground, and rejection
-        # here is terminal -- a dropped depression is invisible to pairing and to
-        # the Devil's Head recall check, so a working at a tile edge would be
-        # lost silently. Let it through carrying `None`, which a reviewer can
-        # see, rather than guessing a number or discarding the feature.
-        if mean_slope is not None and mean_slope > config.max_slope_deg:
+        if mean_slope > config.max_slope_deg:
             continue
         region = labels == prop.label
         results.append(
