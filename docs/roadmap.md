@@ -78,23 +78,7 @@ map shows.
 **Priority: high**, and cheap. Do it when `evidence/` is built, not before — `landstatus/` lands
 first and hands over a working adapter.
 
-### G5. `find_spoil` recomputes a full-tile local relief on every call
-
-`find_spoil` computes `local_relief` — a Gaussian over the whole tile — itself, per candidate. A tile
-with N candidates therefore runs N identical Gaussians. Measured on a 2000x2000 tile (1 km² at 0.5 m)
-carrying 81 candidates: `find_depressions` 0.85 s against `find_spoil` 9.75 s, which is **92% of
-detect runtime**, at 0.12 s per call. Extrapolated across the batholith's ~3,000 tiles at that
-candidate density, that is **~8.8 h of pure detect compute** — and real terrain will yield more than
-81 candidates/km².
-
-Fix: compute the LRM once per tile and pass it in. This changes `find_spoil`'s signature, which is
-why it was not done at the time — the self-contained function is easier to test. No result changes:
-the recomputed array is identical on every call.
-
-**Priority: high**, and it is a blocker rather than a tuning item. Trigger: before any
-batholith-wide run. At Devil's Head scale the bill is a few seconds and the fix can wait.
-
-### G6. Phase (b) tiling has no overlap-buffer requirement, and the failure is silent
+### G5. Phase (b) tiling has no overlap-buffer requirement, and the failure is silent
 
 Three known border artefacts in `terrain/` argue for an overlap buffer: `gaussian_filter` replicates
 edge values, `np.gradient` uses one-sided differences at array borders (twice over, for curvature),
@@ -143,6 +127,7 @@ stitch.
 | C10 | Register is single-user, local, no history | Versioned observations rather than mutable status, so a re-visit that overturns an earlier call is preserved rather than overwritten | If the register ever informs C1 or C3 — training on overwritten labels loses the disagreements, which are the informative cases |
 | C11 | No county parcel data. USFS SurfaceOwnership covers inholdings inside the proclamation boundary; ground outside it classifies `unknown` | County parcel integration across the batholith — Douglas, Teller, El Paso, Park, Jefferson, Fremont | When `unknown` targets start appearing near the top of the ranked list. Six-plus county portals with differing formats and licence terms is real work, and most of the AOI is inside the forest |
 | C12 | Mining claims applied at quarter-section resolution (~160 acres) as a flag, never a mask | Actual claim footprints derived from GLO and mineral survey plats — which is already open research task 3, so the two reinforce each other | When a claimed quarter section blocks a target you actually want to visit |
+| C13 | `find_spoil` recomputes a full-tile `local_relief` per candidate, so a tile with N candidates runs N identical Gaussians. Measured on a 2000x2000 tile (1 km² at 0.5 m) with 81 candidates: `find_depressions` 0.85 s against `find_spoil` 9.75 s — 92% of the two — at 0.12 s per call. Across ~3,000 tiles at that density, ~8.8 h of detect compute, of which ~8.0 h is this. Real terrain will exceed 81 candidates/km² | Compute the LRM once per tile and pass it in. No result changes — the recomputed array is identical on every call. Chosen against at the time because it changes `find_spoil`'s signature and the self-contained function is easier to test | **Before any batholith-wide run.** A blocker at that point, not a tuning item; at Devil's Head scale the bill is a few seconds |
 
 ---
 
@@ -159,9 +144,12 @@ losses, and it is directly measurable rather than a matter of taste.
 It is also the precondition on the pairing result. M6 measures both recall and specificity as
 functions of DTM vertical noise, and **both** properties are conditional on the DTM actually
 achieving ~5 cm: at sigma=0.05 m specificity is perfect and mean recall is 4.05/5, while by
-sigma=0.10 m specificity has collapsed (30 false pairings in 120 trials) and mean recall is 2.45/5.
-The D23 acquisition's *tested* vertical accuracy is ~5 cm, but that is the accuracy of the delivered
-product, not a guarantee about a DTM this project reclassifies with SMRF under canopy. So M1 does not
+sigma=0.10 m specificity is gone (30 false pairings in 120 trials) and mean recall is 2.45/5.
+The D23 acquisition's *tested* vertical accuracy is NVA RMSEz 5.48 cm on the point cloud and 5.54 cm
+on the DEM. Note the direction of the rounding: the sigma=0.05 m row is the one where specificity is
+perfect, and the delivered product is already slightly worse than that row, on open ground, before
+this project reclassifies it with SMRF under canopy. Treating "~5 cm" as the operating point sits on
+the favourable side of a cliff whose other side is 30 false pairings in 120 trials. So M1 does not
 merely improve the detector — it decides whether the M6 discrimination result holds at all. Treat it
 as the phase (a) task that the exit-gate evidence rests on.
 
@@ -243,8 +231,19 @@ figure — **and that hedge belongs to recall alone, not to the specificity resu
 | 0.10 m | 2.45 | 1 / 20 | 30 / 120 |
 | 0.15 m | 1.95 | 0 / 20 | 51 / 120 |
 
-Specificity is bulletproof at 5 cm and has **collapsed by 10 cm**. That is why M1 (DTM tuning), not
-any detector change, is the gate on this result.
+Specificity is bulletproof at 5 cm and **gone by 10 cm**. That is why M1 (DTM tuning), not any
+detector change, is the gate on this result.
+
+*Provenance, and a caveat about it.* The committed suite pins this result at one seed and one sigma
+(`test_discrimination.py`), which is deliberate — a deterministic test is what belongs in CI. Every
+multi-seed, multi-sigma, timing, and edge-bias figure quoted in M6, M7, M8, G5, and C13 was measured
+by sweep during development and recorded in the SDD ledger for the `terrain/detect` plan, which is
+**not committed** (`.superpowers/` is gitignored). So these numbers are reproducible in principle and
+not reproducible from this repository. Nobody should re-derive a threshold from them without re-running
+the sweep. **The sweeps that carry exit-gate weight — the 60-seed specificity result and the
+noise-sigma table — want a committed calibration script**, alongside the Devil's Head recall check
+which is already specified as manually-run rather than CI. Trigger: before the phase (a) exit gate is
+argued from these figures.
 
 *Three residual caveats.* The residual risk sits in DTM quality and real-world shape variance rather
 than in the algorithm. None is fatal, all three bound how far the numbers above generalize:
@@ -294,7 +293,8 @@ from 9.0 for a reason unrelated to volume (e.g. real spoil sitting further than 
 moving it will silently retune the volume aperture too. Also revisit if any real spoil mound's
 measured ratio approaches the 4.0 ceiling, since the 4% clean-scene margin leaves little room.
 
-**M8. `gaussian_filter(mode="nearest")` — REFUTED as an improvement. Do not change it.** A plausible
+**M8. Switching `gaussian_filter` from `mode="nearest"` to `mode="reflect"` — REFUTED. Do not make
+this change.** A plausible
 and wrong idea, recorded so the next reader who has it finds the measurement instead of repeating the
 experiment. `local_relief` smooths with `mode="nearest"`, which replicates edge values and so produces
 structured false hollows and mounds within ~2-3 sigma of a tile border. The natural inference is that
@@ -304,7 +304,7 @@ roughly a factor of two, and the shipped choice is correct.
 
 The border artefacts `mode="nearest"` does produce are real but harmless downstream, which was also
 measured rather than argued — see M6 for the lone-pit-near-border and featureless-plane results. The
-remaining border concern is not a filter-mode question at all; it is the overlap buffer, G6.
+remaining border concern is not a filter-mode question at all; it is the overlap buffer, G5.
 
 No better version and no trigger: this is a closed question, and reopening it costs measurement time
 to arrive back at the committed value. It would only reopen if `local_relief` stopped being a Gaussian
@@ -323,10 +323,10 @@ must not mask beforehand, because known workings inside closed ground are calibr
 M1 carries more weight than its position suggests: it is the gate on M6's discrimination result, so
 the exit-gate evidence is only as good as the DTM the experiment settles on.
 
-**Before any batholith-wide run** — G5 (hoist `local_relief` out of `find_spoil`) and G6 (overlap
-buffer sized from spoil search reach, with buffer candidates deduplicated rather than dropped).
-Neither is visible at Devil's Head scale: G5 costs seconds on one district and ~8.8 h across the
-batholith, and G6's failure mode is silent unpairing that only exists once the AOI is tiled.
+**Before any batholith-wide run** — G5 (overlap buffer sized from spoil search reach, with buffer
+candidates deduplicated rather than dropped) and C13 (hoist `local_relief` out of `find_spoil`).
+Neither is visible at Devil's Head scale: G5's failure mode is silent unpairing that only exists once
+the AOI is tiled, and C13 costs seconds on one district against ~8.0 h across the batholith.
 
 **Before phase (b) output is trusted** — G2 (novelty term). Without it the ranked list points at
 exhausted ground.
