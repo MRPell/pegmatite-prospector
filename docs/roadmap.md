@@ -78,6 +78,53 @@ map shows.
 **Priority: high**, and cheap. Do it when `evidence/` is built, not before — `landstatus/` lands
 first and hands over a working adapter.
 
+### G5. `find_spoil` recomputes a full-tile local relief on every call
+
+`find_spoil` computes `local_relief` — a Gaussian over the whole tile — itself, per candidate. A tile
+with N candidates therefore runs N identical Gaussians. Measured on a 2000x2000 tile (1 km² at 0.5 m)
+carrying 81 candidates: `find_depressions` 0.85 s against `find_spoil` 9.75 s, which is **92% of
+detect runtime**, at 0.12 s per call. Extrapolated across the batholith's ~3,000 tiles at that
+candidate density, that is **~8.8 h of pure detect compute** — and real terrain will yield more than
+81 candidates/km².
+
+Fix: compute the LRM once per tile and pass it in. This changes `find_spoil`'s signature, which is
+why it was not done at the time — the self-contained function is easier to test. No result changes:
+the recomputed array is identical on every call.
+
+**Priority: high**, and it is a blocker rather than a tuning item. Trigger: before any
+batholith-wide run. At Devil's Head scale the bill is a few seconds and the fix can wait.
+
+### G6. Phase (b) tiling has no overlap-buffer requirement, and the failure is silent
+
+Three known border artefacts in `terrain/` argue for an overlap buffer: `gaussian_filter` replicates
+edge values, `np.gradient` uses one-sided differences at array borders (twice over, for curvature),
+and depressions touching a tile border are left unfilled by design. Sized from artefact reach alone
+(~2-3 sigma) the buffer is roughly 30 px. **That magnitude is wrong** — those artefacts are not the
+binding constraint.
+
+The binding constraint is `find_spoil`'s search reach, which scales with pit size. At
+`spoil_search_radii=9.0` and 0.5 m cells, measured: a 2 m pit searches 15.2 px, 4 m 30.9 px, 6 m
+47.9 px, 10 m 84.5 px, and 30 m **262.3 px**. `max_diameter_m=30.0` puts every one of those in scope.
+
+The failure mode is what makes this a gap rather than a nicety. A pit inside the buffer whose spoil
+falls *outside* the loaded window is detected but **unpaired** — silently demoted from top-ranked
+working to unremarkable depression, with nothing in the output to indicate it happened. Losing the
+pairing is losing the one discriminator the detector is built around.
+
+Fix: size the buffer as `spoil_search_radii * max_diameter_m / 2 / cellsize`, about **270 px** at the
+committed config — or cap `max_diameter_m` to shrink it. Record the formula rather than the number:
+it moves whenever either config value moves.
+
+The second half of the fix is the opposite of the obvious one: **do not drop candidates found in the
+buffer.** Crop experiments measured detection and pairing robust down to a 14 px margin (spoil paired
+at 5.89 m, volume ratio 3.281 against 3.132 for the same mound on the full tile). Buffer candidates
+are not unreliable — they are *duplicated*. Dropping them loses every working whose pit happens to
+sit in a buffer. Deduplicate by georeferenced position instead. This is a second, independent reason
+`Candidate` wants a stable identity field, which is deferred to phase (b) along with the cross-tile
+stitch.
+
+**Priority: high.** Must be settled in the phase (b) tiling design, before any tiled run.
+
 ---
 
 ## Concessions
@@ -103,11 +150,20 @@ first and hands over a working adapter.
 
 Not concessions — places where the chosen approach can be measurably sharpened.
 
-**M1. DTM generation tuned for microtopography preservation.** The spec says "run our own SMRF." The
-improvement is to treat filter choice as an experiment: parameter-sweep SMRF against PMF and CSF, and
-score each on recovery of *known* pits. This is the highest-leverage tuning in the project because
-every downstream stage inherits the DTM's losses, and it is directly measurable rather than a matter
-of taste.
+**M1. DTM generation tuned for microtopography preservation — the gate on M6, not an independent
+improvement.** The spec says "run our own SMRF." The improvement is to treat filter choice as an
+experiment: parameter-sweep SMRF against PMF and CSF, and score each on recovery of *known* pits.
+This is the highest-leverage tuning in the project because every downstream stage inherits the DTM's
+losses, and it is directly measurable rather than a matter of taste.
+
+It is also the precondition on the pairing result. M6 measures both recall and specificity as
+functions of DTM vertical noise, and **both** properties are conditional on the DTM actually
+achieving ~5 cm: at sigma=0.05 m specificity is perfect and mean recall is 4.05/5, while by
+sigma=0.10 m specificity has collapsed (30 false pairings in 120 trials) and mean recall is 2.45/5.
+The D23 acquisition's *tested* vertical accuracy is ~5 cm, but that is the accuracy of the delivered
+product, not a guarantee about a DTM this project reclassifies with SMRF under canopy. So M1 does not
+merely improve the detector — it decides whether the M6 discrimination result holds at all. Treat it
+as the phase (a) task that the exit-gate evidence rests on.
 
 **M2. Systematic visualization comparison.** The spec lists local relief, VAT, openness, sky-view
 factor, multi-azimuth hillshade. The improvement is comparing them on known workings rather than
@@ -136,7 +192,8 @@ thresholds *should* transfer. That is an assumption worth testing: calibrate at 
 measure recall on known workings at Crystal Peak/Lake George. If it transfers, confidence in phase
 (b) rises sharply. If it doesn't, we've learned something important cheaply.
 
-**M6. Mixed-scene discrimination measurement (settled).** `tests/detect/test_discrimination.py`
+**M6. Mixed-scene discrimination measurement — specificity settled, recall conditional on M1.**
+`tests/detect/test_discrimination.py`
 built a synthetic 400x400 cell (0.5 m) scene with 5 planted workings (pit + 6 m-offset spoil mound,
 volume-conserving) and 6 planted natural depressions (pit, no mound), on a gentle 0.08/0.04 m/m
 plane. Pairing separated the two populations perfectly on the clean scene: all 5 workings paired,
@@ -152,18 +209,54 @@ pair anything it shouldn't have. At 7.0x the annulus reaches the mound and pairs
 clean scene with 0 naturals. 9.0 was chosen over 7.0 not for clean-scene reach but for noise recall
 (below) — 7.0-8.0 lose 2-4 of the 5 workings under 5 cm noise.
 
-Under 5 cm Gaussian DTM noise (the D23 acquisition's tested vertical accuracy, single seed
-`20260727`), all 5 workings still paired and no natural depression paired — but one planted natural
-pit ((330, 60) in row/col) dropped below `min_diameter_m`/`min_depth_m` and was lost entirely (not
-misclassified — just no candidate survives that pixel). No false pairing occurred under noise at the
-calibrated `spoil_search_radii`, at this seed.
+**The two halves of that result behave very differently under noise and must be stated separately.**
+Reporting them as one number, hedged as a single figure, both understates the specificity and hides
+where the fragility actually is.
 
-That result is single-seed and does not generalize cleanly. A 13-seed sweep at the committed
-`spoil_search_radii=9.0` found `recalled >= 4` fails on 2 of the 13 seeds (5 and 12, both recalling
-only 3 of 5 workings). On seed 12 the volume-ratio *floor* rejected a true spoil mound (ratio 0.171 <
-0.3) — so both the aperture coupling (below) and ordinary noise variance bite. The honest statement
-is that pairing holds on roughly 11 of 13 sampled seeds under 5 cm noise, not that it holds
-unconditionally.
+*Specificity — strong, and stronger than a single-seed run shows.* At 5 cm noise (the D23
+acquisition's tested vertical accuracy) there are **0 false pairings across 360 natural-depression
+trials over 60 seeds**. Zero, not "few". No planted natural depression ever acquired a spoil mound.
+The volume-ratio window is confirmed load-bearing in producing that: with the window opened to a
+no-op, 3 of the 6 naturals falsely pair (below). Two border-artefact concerns were also closed by
+measurement rather than argument — a lone natural pit placed at rows 5/10/15/20/30/40 of a tile came
+back `unpaired` in every case (the volume-ratio window rejects the edge artefact), and featureless
+planes at gradients 0.08 through 0.70 yield **0 depressions** in every case, because
+`fill_depressions` seeds from the border and so an edge artefact cannot close into a depression at
+all.
+
+*Recall — the fragile half, and conditional on DTM quality.* Under 5 cm noise at a single seed
+(`20260727`) all 5 workings paired, but one planted natural pit ((330, 60) in row/col) dropped below
+`min_diameter_m`/`min_depth_m` and was lost entirely — not misclassified, just no candidate surviving
+that pixel. Across seeds, recall does not hold unconditionally: a 13-seed sweep at the committed
+`spoil_search_radii=9.0` fails `recalled >= 4` on 2 seeds (5 and 12, both recalling 3 of 5), and on
+seed 12 the volume-ratio *floor* rejected a true spoil mound (ratio 0.171 < 0.3), so both the
+aperture coupling (M7) and ordinary noise variance bite. Roughly 85% seed-robustness is the honest
+figure — **and that hedge belongs to recall alone, not to the specificity result above.**
+
+*Both halves are functions of DTM noise, and the cliff is between 5 and 10 cm.* Mean recall /
+`recall >= 4` pass rate / false pairings, by noise sigma:
+
+| Noise sigma | Mean recall (of 5) | `recall >= 4` seeds | False pairings |
+| --- | --- | --- | --- |
+| 0.05 m | 4.05 | 52 / 60 | **0 / 360** |
+| 0.08 m | 2.85 | 5 / 20 | 5 / 120 |
+| 0.10 m | 2.45 | 1 / 20 | 30 / 120 |
+| 0.15 m | 1.95 | 0 / 20 | 51 / 120 |
+
+Specificity is bulletproof at 5 cm and has **collapsed by 10 cm**. That is why M1 (DTM tuning), not
+any detector change, is the gate on this result.
+
+*Three residual caveats.* The residual risk sits in DTM quality and real-world shape variance rather
+than in the algorithm. None is fatal, all three bound how far the numbers above generalize:
+
+- (a) Every planted feature is a rotationally symmetric, volume-conserving paraboloid. A real spoil
+  heap is asymmetric, may partly infill its own pit, and may be a crescent. Both the `[0.3, 4.0]`
+  volume window and the closest-wins tie-break are tuned against idealized shapes.
+- (b) The planted naturals are pits with **no mound at all** — the easy negative class. The hard
+  negative, a treefall hollow with its root plate, is *known* to pair and is asserted as a known
+  limit in `test_pairing.py`. The 0/360 specificity figure therefore excludes the hardest case.
+- (c) `spoil_search_radii=9.0` sits on a measured `[8.25, 9.75]` plateau — narrow, not comfortable.
+  See M7.
 
 This also settles the question Task 8's review raised: whether `spoil_min_volume_ratio` /
 `spoil_max_volume_ratio` ([0.3, 4.0]) does any real discriminating, or whether proximity and the
@@ -201,6 +294,22 @@ from 9.0 for a reason unrelated to volume (e.g. real spoil sitting further than 
 moving it will silently retune the volume aperture too. Also revisit if any real spoil mound's
 measured ratio approaches the 4.0 ceiling, since the 4% clean-scene margin leaves little room.
 
+**M8. `gaussian_filter(mode="nearest")` — REFUTED as an improvement. Do not change it.** A plausible
+and wrong idea, recorded so the next reader who has it finds the measurement instead of repeating the
+experiment. `local_relief` smooths with `mode="nearest"`, which replicates edge values and so produces
+structured false hollows and mounds within ~2-3 sigma of a tile border. The natural inference is that
+`mode="reflect"` would reduce that bias. **It makes it worse.** Measured edge bias on a 0.4 gradient:
+`nearest` ±0.797 m, `reflect` ±1.498 m, `mirror` ±1.594 m. `nearest` is the best of the three by
+roughly a factor of two, and the shipped choice is correct.
+
+The border artefacts `mode="nearest"` does produce are real but harmless downstream, which was also
+measured rather than argued — see M6 for the lone-pit-near-border and featureless-plane results. The
+remaining border concern is not a filter-mode question at all; it is the overlap buffer, G6.
+
+No better version and no trigger: this is a closed question, and reopening it costs measurement time
+to arrive back at the committed value. It would only reopen if `local_relief` stopped being a Gaussian
+high-pass — that is M2's business, and M2 would re-measure edge behaviour for whatever replaces it.
+
 ---
 
 ## Sequencing
@@ -210,6 +319,14 @@ the point cloud already in hand and would be wasteful to bolt on later, and G1 (
 against the small Devil's Head AOI where it is cheap to write and verifiable by eye. Note the
 asymmetry recorded in the G1 spec: at phase (a) land status attributes targets *after* detection and
 must not mask beforehand, because known workings inside closed ground are calibration ground truth.
+
+M1 carries more weight than its position suggests: it is the gate on M6's discrimination result, so
+the exit-gate evidence is only as good as the DTM the experiment settles on.
+
+**Before any batholith-wide run** — G5 (hoist `local_relief` out of `find_spoil`) and G6 (overlap
+buffer sized from spoil search reach, with buffer candidates deduplicated rather than dropped).
+Neither is visible at Devil's Head scale: G5 costs seconds on one district and ~8.8 h across the
+batholith, and G6's failure mode is silent unpairing that only exists once the AOI is tiled.
 
 **Before phase (b) output is trusted** — G2 (novelty term). Without it the ranked list points at
 exhausted ground.
