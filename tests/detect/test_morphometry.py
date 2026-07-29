@@ -60,12 +60,33 @@ def test_an_elongated_trench_is_rejected_but_a_circular_pit_of_comparable_area_i
 
 
 def test_a_depression_on_ground_too_steep_to_dig_is_rejected():
-    # Depth must exceed the plane's drop across the pit radius (1.2 * 2.0 m),
-    # or no closed depression forms at all and the test would pass for the
-    # wrong reason. The control assertion below pins that down.
-    dem = add_plane(flat((150, 150)), cellsize=0.5, dzdx=1.2, dzdy=0.0)
-    dem = add_pit(dem, 0.5, (75, 75), diameter=4.0, depth=3.0)
-    assert find_depressions(dem, 0.5, DetectConfig(max_slope_deg=35.0)) == []
-    # Control: the same depression survives when the slope filter is relaxed,
-    # proving the slope filter is what rejected it.
-    assert find_depressions(dem, 0.5, DetectConfig(max_slope_deg=80.0)) != []
+    # The one pit geometry, planted twice, varying only the ground it sits on.
+    # Holding the pit fixed is what makes this a test of ground slope: a
+    # measurement taken inside the footprint cannot tell the two scenes apart
+    # except by the walls, and the walls get *shallower* on the steeper plane
+    # (45.1 deg flat against 29.7 deg tilted, because the downhill wall is
+    # truncated where fill spills out), so a footprint measurement inverts both
+    # assertions rather than merely weakening them.
+    #
+    # 3.0 m x 1.5 m is deeper than the 0.3-0.6 m target so that enough depth
+    # survives the downhill spill on the tilted plane for a closed depression to
+    # form at all; the retention controls below pin that down.
+    def scene(dzdx):
+        dem = add_plane(flat((150, 150)), cellsize=0.5, dzdx=dzdx, dzdy=0.0)
+        return add_pit(dem, 0.5, (75, 75), diameter=3.0, depth=1.5)
+
+    # A steep-sided pit on flat ground is diggable ground and must survive. This
+    # is the regression: its own walls are far steeper than `max_slope_deg`.
+    on_flat = find_depressions(scene(0.0), 0.5, DetectConfig())
+    assert len(on_flat) == 1
+    assert on_flat[0].mean_slope_deg < 10.0
+
+    # The same pit on a 42 deg hillside is rejected.
+    steep = scene(0.9)
+    assert find_depressions(steep, 0.5, DetectConfig()) == []
+    # Controls: the depression is retained on the tilted plane, and the ground
+    # slope it reports is the hillside's, so the rejection is the slope filter
+    # acting on ground slope rather than the depression failing to form.
+    retained = find_depressions(steep, 0.5, DetectConfig(max_slope_deg=90.0))
+    assert len(retained) == 1
+    assert retained[0].mean_slope_deg > 40.0

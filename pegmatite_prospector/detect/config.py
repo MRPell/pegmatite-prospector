@@ -26,8 +26,19 @@ class DetectConfig:
     # 0.4 admits the moderately irregular outlines of real hand-dug pits while
     # rejecting the sub-0.2 ratios typical of drainage features.
     min_elongation: float = 0.4
-    # Nobody hand-dug a prospect pit on ground steeper than this.
+    # Nobody hand-dug a prospect pit on ground steeper than this. Measured on
+    # the hillside around the depression, never inside it: a hand-dug pit is
+    # steep-sided by definition, so its own walls say nothing about whether the
+    # ground was diggable.
     max_slope_deg: float = 35.0
+    # Width of the ring outside the depression footprint over which ground slope
+    # is averaged. Set at the upper end of the target pit diameter (1-2 m) so
+    # the ring clears the pit's own rim while still describing the hillslope the
+    # pit sits on rather than the regional trend. It does not clear the rim
+    # entirely -- slope at the rim flares outward, so measured ground slope runs
+    # a few degrees high beside a deep pit, which biases the filter toward
+    # rejecting. Widening reduces that bias and blurs local slope together.
+    slope_annulus_m: float = 2.0
     # Trend-removal radius handed to `local_relief`.
     smoothing_radius_m: float = 5.0
     # Spoil sits within this many pit radii of the pit centre. A miner threw
