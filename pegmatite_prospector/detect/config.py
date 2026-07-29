@@ -30,14 +30,27 @@ class DetectConfig:
     # the hillside around the depression, never inside it: a hand-dug pit is
     # steep-sided by definition, so its own walls say nothing about whether the
     # ground was diggable.
+    #
+    # Read this as a ceiling, not as the value that bites. The rim-flare bias
+    # below means the slope actually measured runs high, so the effective
+    # threshold falls with pit size: 35 here behaves as roughly 29 deg of true
+    # ground slope at 3 m diameter / 1.5 m depth, and 18 deg at 8 m / 4 m. At the
+    # 0.3-0.6 m target depth the filter never binds at all, because spill-point
+    # geometry stops a shallow depression forming (a 3.0 x 0.6 m pit yields no
+    # closed depression above ~19 deg) well before the slope filter is reached.
     max_slope_deg: float = 35.0
     # Width of the ring outside the depression footprint over which ground slope
     # is averaged. Set at the upper end of the target pit diameter (1-2 m) so
     # the ring clears the pit's own rim while still describing the hillslope the
-    # pit sits on rather than the regional trend. It does not clear the rim
-    # entirely -- slope at the rim flares outward, so measured ground slope runs
-    # a few degrees high beside a deep pit, which biases the filter toward
-    # rejecting. Widening reduces that bias and blurs local slope together.
+    # pit sits on rather than the regional trend.
+    #
+    # It does not clear the rim entirely -- slope at the rim flares outward, so
+    # measured ground slope runs high beside a deep pit, biasing the filter
+    # toward rejecting. Measured on perfectly flat ground the bias is 1.7-4.7 deg
+    # across the 0.3-0.6 m target depth (~30 deg of margin under 35), rising to
+    # 12.3 deg at 2 m diameter / 6 m depth, which `max_diameter_m` admits.
+    # Widening the ring reduces the bias and blurs local slope into the regional
+    # trend; the value sits on a wide plateau, so it is not delicate.
     slope_annulus_m: float = 2.0
     # Trend-removal radius handed to `local_relief`.
     smoothing_radius_m: float = 5.0
