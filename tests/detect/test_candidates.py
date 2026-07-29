@@ -130,6 +130,29 @@ def test_non_square_transform_pixels_are_rejected():
         find_candidates(dem, 0.5, anisotropic, DetectConfig())
 
 
+def test_a_rotated_transform_is_rejected():
+    # Pixels genuinely 0.5 m square, but rotated 30 degrees. `abs(a)` reads
+    # 0.5*cos(30) = 0.433, so checking it instead of `hypot(a, d)` would reject
+    # the correct 0.5 cellsize and accept 0.433 -- scaling area and volume by
+    # cos(30)**2, a 25% error, with eastings still plausible.
+    dem = add_pit(flat((200, 200)), 0.5, (100, 100), diameter=4.0, depth=0.6)
+    rotated = (
+        Affine.translation(500000.0, 4350000.0) * Affine.rotation(30) * Affine.scale(0.5, -0.5)
+    )
+    with pytest.raises(ValueError, match="rotated or sheared"):
+        find_candidates(dem, 0.5, rotated, DetectConfig())
+
+
+def test_a_sheared_transform_is_rejected():
+    # Shear leaves `abs(a)` and `abs(e)` both 0.5 -- indistinguishable from
+    # north-up on the magnitudes alone -- while column steps carry a row
+    # component, displacing eastings.
+    dem = add_pit(flat((200, 200)), 0.5, (100, 100), diameter=4.0, depth=0.6)
+    sheared = Affine(0.5, 0.25, 500000.0, 0.0, -0.5, 4350000.0)
+    with pytest.raises(ValueError, match="rotated or sheared"):
+        find_candidates(dem, 0.5, sheared, DetectConfig())
+
+
 def test_matching_shapes_and_cellsize_pass_validation():
     dem = add_pit(flat((200, 200)), 0.5, (100, 100), diameter=4.0, depth=0.6)
     counts = np.full(dem.shape, 2.0)

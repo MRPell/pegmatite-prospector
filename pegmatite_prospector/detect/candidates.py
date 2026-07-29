@@ -54,6 +54,18 @@ def find_candidates(dem, cellsize, transform, config, ground_return_counts=None)
             f"ground_return_counts shape {ground_return_counts.shape} does not match "
             f"DEM shape {dem.shape}"
         )
+    # Rejected before the pixel-size checks because those read `a` and `e` as the
+    # pixel dimensions, which holds only on an axis-aligned grid. Under rotation
+    # the true width is `hypot(a, d)` while `abs(a)` is that scaled by the cosine
+    # of the rotation, so the checks below would reject the correct cellsize and
+    # accept one wrong by that factor -- scaling every metric attribute. Every
+    # terrain derivative also assumes axis alignment, taking gradients along rows
+    # and columns against a scalar cellsize.
+    if transform.b != 0.0 or transform.d != 0.0:
+        raise ValueError(
+            f"transform is rotated or sheared (b={transform.b}, d={transform.d}); "
+            "terrain derivatives assume an axis-aligned grid"
+        )
     # `e` is negative on a north-up raster, so compare magnitudes. Both axes are
     # checked: a transform whose pixels are not square cannot be described by a
     # single cellsize at all, and comparing only `a` would accept it.
