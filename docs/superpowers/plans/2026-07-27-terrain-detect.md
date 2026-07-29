@@ -661,6 +661,21 @@ git commit -m "feat(detect): add closed-depression extraction by fill-difference
 
 ### Task 7: Morphometric filtering
 
+> **Amended during execution.** This task as written below specifies a `circularity`
+> field computed as `4*pi*A/P**2` from `skimage` `regionprops.perimeter`, and a
+> `min_circularity` threshold. **That metric is wrong at this project's target feature
+> size and was replaced during implementation.** Measured at ~9 px, the detected region
+> of a 2 m pit at 0.5 m cells: a disc scores 1.767 while a 1-px-wide strip of equal area
+> scores **2.308** — the metric inverts, so a `min_circularity` floor preferentially keeps
+> linear drainage and rejects round pits. It only behaves as documented at 8+ cells
+> across (disc 0.988 vs strip 0.279 at 49 px).
+>
+> The shipped code uses `elongation` (`axis_minor_length / axis_major_length`, a
+> second-moment ratio that is scale-stable: disc 1.0, gully 0.07–0.45, strip 0.0 at every
+> size tested) with `min_elongation = 0.4`. Read `elongation`/`min_elongation` wherever
+> the text below says `circularity`/`min_circularity`. Tasks 8, 10, and 11 never read the
+> field, so no other interface changed.
+
 **Files:**
 - Create: `pegmatite_prospector/detect/config.py`
 - Create: `pegmatite_prospector/detect/morphometry.py`
@@ -1434,6 +1449,7 @@ Recorded so the omissions stay visible rather than becoming assumptions:
 
 - **Openness, sky-view factor, VAT, TPI.** The spec lists them under `terrain/`, but the rule-based detector consumes none of them, and roadmap M2 calls for choosing visualizations by measuring recovery of known workings rather than by preference. Building them before that comparison exists is guessing. Add to the roadmap as deferred, triggered by M2.
 - **Profile and plan curvature separately.** Total curvature only, until something downstream distinguishes them.
-- **Multi-scale and shape-aware detection.** Roadmap C4 already holds this; pits are circular, trenches linear, adits notch a slope, and one scale with a circularity filter finds only the first. Triggered by false-positive review showing shape confusion.
+- **Multi-scale and shape-aware detection.** Roadmap C4 already holds this; pits are circular, trenches linear, adits notch a slope, and one scale with a single shape filter finds only the first. Triggered by false-positive review showing shape confusion.
+- **A shape metric validated across the full 1–30 m size range.** The axis-ratio elongation that replaced circularity (see the amendment on Task 7) was checked against discs, 1-px strips, and 2-px gullies from 5 to 197 px and is scale-stable across that span, which is enough for this plan. It has not been checked against the shapes that actually generate false positives — treefall hollows, boulder gaps, and slope-parallel benches. That validation belongs with real DEM data, not synthetic geometry.
 - **Any I/O.** No tile discovery, no LAZ download, no PDAL, no GeoTIFF writing, no register. Those are the next two plans.
 - **Real-data validation.** Every test here is synthetic. Passing this plan proves the detector works on geometry we invented, which is necessary and not sufficient. The Devil's Head recall check comes with `sources/lidar`.
