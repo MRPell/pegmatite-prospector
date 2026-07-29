@@ -24,6 +24,13 @@ class Candidate:
     spoil: Spoil | None
     paired: bool
     coverage_confidence: float | None
+    # `Spoil.centroid_rc` is tile-local, so once tiles are stitched the spoil
+    # position is unrecoverable without the originating transform. The
+    # discriminator is "pit *with adjacent spoil*", which makes the heap
+    # field-navigable information, so georeference it here where the transform
+    # is in hand. None on an unpaired candidate, matching `spoil`.
+    spoil_easting: float | None
+    spoil_northing: float | None
 
 
 def find_candidates(dem, cellsize, transform, config, ground_return_counts=None):
@@ -73,6 +80,10 @@ def find_candidates(dem, cellsize, transform, config, ground_return_counts=None)
         cell_confidence = (
             float(confidence[round(row), round(col)]) if confidence is not None else None
         )
+        if spoil is not None:
+            spoil_easting, spoil_northing = transform * (spoil.centroid_rc[1], spoil.centroid_rc[0])
+        else:
+            spoil_easting, spoil_northing = None, None
         candidates.append(
             Candidate(
                 easting=float(easting),
@@ -81,6 +92,8 @@ def find_candidates(dem, cellsize, transform, config, ground_return_counts=None)
                 spoil=spoil,
                 paired=spoil is not None,
                 coverage_confidence=cell_confidence,
+                spoil_easting=None if spoil_easting is None else float(spoil_easting),
+                spoil_northing=None if spoil_northing is None else float(spoil_northing),
             )
         )
     return candidates

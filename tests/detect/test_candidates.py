@@ -37,6 +37,35 @@ def test_candidates_are_georeferenced_through_the_transform():
     assert np.isclose(candidate.northing, 4350000.0 - 60 * 0.5, atol=1.0)
 
 
+def test_spoil_is_georeferenced_through_the_transform():
+    # Asymmetric pit centroid (row=60, col=140) with spoil offset along columns
+    # only, so the spoil centroid stays asymmetric too: a row/col swap lands
+    # ~40 m off in both axes, and swapping spoil for pit coordinates shifts the
+    # easting by the 6 m offset. atol=1.0 catches both.
+    dem = add_pit(flat((200, 200)), 0.5, (60, 140), diameter=4.0, depth=0.6)
+    dem = add_mound(dem, 0.5, (60, 152), diameter=4.0, height=0.6)
+    candidate = find_candidates(dem, 0.5, TRANSFORM, DetectConfig())[0]
+    assert candidate.paired is True
+
+    row, col = candidate.spoil.centroid_rc
+    # Guard the fixture: a symmetric centroid would let a transposed lookup pass.
+    assert abs(row - col) > 1.0
+    # rtol=0: the default 1e-5 is +/-5 m at an easting of 500000, which would
+    # swamp atol and hide the 6 m pit-to-spoil offset asserted below.
+    assert np.isclose(candidate.spoil_easting, 500000.0 + col * 0.5, rtol=0, atol=1.0)
+    assert np.isclose(candidate.spoil_northing, 4350000.0 - row * 0.5, rtol=0, atol=1.0)
+    # And the spoil is not merely the depression's own position echoed back.
+    assert abs(candidate.spoil_easting - candidate.easting) > 1.0
+
+
+def test_spoil_coordinates_are_none_when_unpaired():
+    dem = add_pit(flat((200, 200)), 0.5, (100, 100), diameter=4.0, depth=0.6)
+    candidate = find_candidates(dem, 0.5, TRANSFORM, DetectConfig())[0]
+    assert candidate.paired is False
+    assert candidate.spoil_easting is None
+    assert candidate.spoil_northing is None
+
+
 def test_coverage_confidence_is_attached_when_counts_are_supplied():
     # Asymmetric centroid (row=60, col=140) plus counts that vary by row only,
     # so reading confidence[col, row] instead of confidence[row, col] lands on
