@@ -33,8 +33,11 @@ def test_candidates_are_georeferenced_through_the_transform():
     # off in both easting and northing, which atol=1.0 must catch.
     dem = add_pit(flat((200, 200)), 0.5, (60, 140), diameter=4.0, depth=0.6)
     candidate = find_candidates(dem, 0.5, TRANSFORM, DetectConfig())[0]
-    assert np.isclose(candidate.easting, 500000.0 + 140 * 0.5, atol=1.0)
-    assert np.isclose(candidate.northing, 4350000.0 - 60 * 0.5, atol=1.0)
+    # rtol=0: the default 1e-5 is +/-5 m at an easting of 500000 and +/-43 m at a
+    # northing of 4350000, so atol would govern neither axis and the northing
+    # assertion would not even catch the 40 m transposition it exists for.
+    assert np.isclose(candidate.easting, 500000.0 + 140 * 0.5, rtol=0, atol=1.0)
+    assert np.isclose(candidate.northing, 4350000.0 - 60 * 0.5, rtol=0, atol=1.0)
 
 
 def test_spoil_is_georeferenced_through_the_transform():

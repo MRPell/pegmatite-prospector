@@ -24,4 +24,6 @@ def test_curvature_of_a_paraboloid_matches_the_analytic_value():
     cols = np.arange(100)[None, :] * 0.5 - 25.0
     dem = a * (rows**2 + cols**2)
     curv = laplacian_curvature(dem, cellsize=0.5)
-    assert np.allclose(curv[10:-10, 10:-10], 4 * a, atol=1e-6)
+    # rtol=0 so atol is the whole tolerance: the default relative term is 8e-7
+    # against an expected 0.08, which would nearly double the stated 1e-6.
+    assert np.allclose(curv[10:-10, 10:-10], 4 * a, rtol=0, atol=1e-6)

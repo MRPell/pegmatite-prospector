@@ -13,7 +13,9 @@ def test_pit_reaches_full_depth_at_centre_and_is_undisturbed_at_the_rim():
     dem = add_pit(flat((100, 100)), cellsize=0.5, center_rc=(50, 50), diameter=4.0, depth=0.6)
     assert dem[50, 50] == 2000.0 - 0.6
     # 2.0 m from centre is the rim of a 4 m pit: displacement has fallen to zero.
-    assert np.isclose(dem[50, 54], 2000.0, atol=1e-9)
+    # rtol=0: at an elevation of 2000 m the default 1e-5 is 2 cm, which would
+    # admit a real pit wall rather than the exact-zero displacement asserted.
+    assert np.isclose(dem[50, 54], 2000.0, rtol=0, atol=1e-9)
     assert dem.min() == 2000.0 - 0.6
 
 

@@ -4,6 +4,33 @@ from pegmatite_prospector.detect.config import DetectConfig
 from pegmatite_prospector.detect.coverage import blind_spot_mask, coverage_confidence
 
 
+def test_the_committed_coverage_defaults_are_the_calibration_starting_point():
+    # Every other test here names its own values, which leaves the shipped
+    # numbers -- the ones Devil's Head calibration will actually run with --
+    # asserted nowhere. Changing either of these is a calibration decision and
+    # should show up as a failing test, not a silent behaviour change.
+    config = DetectConfig()
+    assert config.coverage_target_density == 4.0
+    assert config.blind_spot_threshold == 0.25
+
+
+def test_the_default_target_density_is_reached_by_one_ground_return_per_half_metre_cell():
+    # Exercises the default rather than overriding it, so the number above is
+    # load-bearing. 0.5 m cells are 0.25 m2, so 1 return per cell is 4 returns
+    # per m2 -- exactly the default target, hence full confidence.
+    counts = np.full((10, 10), 1.0)
+    assert np.allclose(coverage_confidence(counts, cellsize=0.5, config=DetectConfig()), 1.0)
+
+
+def test_the_default_blind_spot_threshold_splits_confidence_at_a_quarter():
+    # Straddles the shipped 0.25 without naming it: 0.3 is seen well enough for a
+    # negative result to mean something, 0.2 is not.
+    config = DetectConfig()
+    mask = blind_spot_mask(np.array([[0.3, 0.2]]), config)
+    assert not mask[0, 0]
+    assert mask[0, 1]
+
+
 def test_dense_returns_give_full_confidence():
     counts = np.full((10, 10), 10.0)
     assert np.allclose(

@@ -13,8 +13,10 @@ def test_ground_without_hollows_has_zero_depression_depth():
 def test_depression_depth_recovers_the_pit_depth_at_its_centre():
     dem = add_pit(flat((100, 100)), 0.5, (50, 50), diameter=4.0, depth=0.6)
     depth = depression_depth(dem)
-    assert np.isclose(depth[50, 50], 0.6, atol=1e-6)
-    assert np.isclose(depth[50, 20], 0.0, atol=1e-9)
+    # rtol=0 throughout: the default 1e-5 is several times atol at these
+    # magnitudes, so atol alone would not be the tolerance the numbers state.
+    assert np.isclose(depth[50, 50], 0.6, rtol=0, atol=1e-6)
+    assert np.isclose(depth[50, 20], 0.0, rtol=0, atol=1e-9)
 
 
 def test_filling_never_lowers_the_surface():

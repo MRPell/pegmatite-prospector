@@ -9,7 +9,9 @@ def test_a_prospect_sized_pit_is_detected():
     dem = add_pit(flat((100, 100)), 0.5, (50, 50), diameter=2.0, depth=0.4)
     found = find_depressions(dem, 0.5, DetectConfig())
     assert len(found) == 1
-    assert np.isclose(found[0].max_depth_m, 0.4, atol=1e-6)
+    # rtol=0 so the stated 1e-6 is the whole tolerance: the default 1e-5 relative
+    # term is four times atol at a depth of 0.4 m.
+    assert np.isclose(found[0].max_depth_m, 0.4, rtol=0, atol=1e-6)
 
 
 def test_a_shallow_dimple_is_rejected():
@@ -20,6 +22,29 @@ def test_a_shallow_dimple_is_rejected():
 def test_a_pit_far_larger_than_a_hand_dug_working_is_rejected():
     dem = add_pit(flat((300, 300)), 0.5, (150, 150), diameter=60.0, depth=2.0)
     assert find_depressions(dem, 0.5, DetectConfig()) == []
+
+
+def test_a_pit_narrower_than_a_boot_scuff_is_rejected_by_the_diameter_floor():
+    # Three cells cut 0.4 m deep: 0.75 m2 of area, an equivalent diameter of
+    # 0.98 m, just under the 1.0 m floor. The footprint is cut directly rather
+    # than with `add_pit` because a sub-metre paraboloid loses every cell but its
+    # centre to `min_depth_m` and never forms a labelled depression at all, which
+    # would make this a test of the depth threshold instead.
+    cellsize = 0.5
+    dem = flat((80, 80))
+    for row, col in [(40, 40), (40, 41), (41, 40)]:
+        dem[row, col] -= 0.4
+    assert find_depressions(dem, cellsize, DetectConfig()) == []
+    # Controls proving it is the diameter floor doing the rejecting: relaxing
+    # that floor admits the depression, so it does exist and it clears depth,
+    # elongation, and ground slope. Relaxing each of those in turn admits
+    # nothing, so none of them is the cause.
+    admitted = find_depressions(dem, cellsize, DetectConfig(min_diameter_m=0.5))
+    assert len(admitted) == 1
+    assert admitted[0].equivalent_diameter_m < 1.0
+    assert find_depressions(dem, cellsize, DetectConfig(min_depth_m=0.05)) == []
+    assert find_depressions(dem, cellsize, DetectConfig(min_elongation=0.0)) == []
+    assert find_depressions(dem, cellsize, DetectConfig(max_slope_deg=90.0)) == []
 
 
 def test_two_separate_pits_are_reported_separately():
