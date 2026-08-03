@@ -13,7 +13,7 @@ of carrying it forward.
 from dataclasses import dataclass
 
 from pegmatite_prospector.sources.crs import LIDAR_CRS, WGS84, assert_crs, reproject
-from pegmatite_prospector.sources.http import assert_within_bbox, get_json
+from pegmatite_prospector.sources.http import SuspiciousResponse, get_json
 
 ROAD_SERVICE_URL = (
     "https://apps.fs.usda.gov/arcx/rest/services/EDW/EDW_RoadBasic_01/MapServer/0/query"
@@ -77,6 +77,48 @@ class RoadSegment:
     loc_error: str
 
 
+# The query uses `esriSpatialRelIntersects`, so a road crossing the boundary is
+# returned *in full* and its far vertices legitimately fall outside the requested
+# box. Containment is therefore the wrong assertion: it fires on correct data.
+# Measured on a real 0.5 deg query -- 245 features, 24,980 vertices, 967 of them
+# (3.9%) outside the box, across 10 boundary-straddling features.
+#
+# What still needs catching is a service that ignored the filter and returned
+# everything, as MRDS was observed doing. Its signature is an extent spanning the
+# continent, not one overhanging a boundary by a single road's length. One degree
+# is ~85 km of longitude here -- larger than any single Forest Service road
+# feature, and roughly 58x smaller than the span of a national response. Largest
+# overhang actually observed: 0.021 deg.
+_MAX_OVERHANG_DEG = 1.0
+
+
+def _assert_bbox_was_applied(points, bbox, what):
+    """Raise unless the returned extent is consistent with the requested bbox.
+
+    Deliberately weaker than containment, because an intersects query cannot
+    promise containment. This asks only whether the filter was applied at all.
+    """
+    if not points:
+        return
+    minx, miny, maxx, maxy = bbox
+    xs = [x for x, _ in points]
+    ys = [y for _, y in points]
+    overhangs = {
+        "west": minx - min(xs),
+        "east": max(xs) - maxx,
+        "south": miny - min(ys),
+        "north": max(ys) - maxy,
+    }
+    worst_side = max(overhangs, key=overhangs.__getitem__)
+    worst = overhangs[worst_side]
+    if worst > _MAX_OVERHANG_DEG:
+        raise SuspiciousResponse(
+            f"{what}: returned geometry extends {worst:.2f} deg beyond the requested bbox "
+            f"on the {worst_side} side, over the {_MAX_OVERHANG_DEG} deg allowance; the "
+            "spatial filter appears not to have been applied"
+        )
+
+
 def parse_roads(payload, *, bbox_wgs84=None):
     """Convert an ArcGIS query response into `RoadSegment`s in `LIDAR_CRS`.
 
@@ -128,7 +170,7 @@ def parse_roads(payload, *, bbox_wgs84=None):
         )
 
     if bbox_wgs84 is not None:
-        assert_within_bbox(all_points, bbox_wgs84, "usfs roads")
+        _assert_bbox_was_applied(all_points, bbox_wgs84, "usfs roads")
     return segments
 
 

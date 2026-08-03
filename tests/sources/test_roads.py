@@ -4,6 +4,7 @@ from pathlib import Path
 import pytest
 
 from pegmatite_prospector.sources.crs import CrsMismatch
+from pegmatite_prospector.sources.http import SuspiciousResponse
 from pegmatite_prospector.sources.roads import (
     ROAD_SOURCE_CRS,
     MissingFieldError,
@@ -94,3 +95,23 @@ def test_latest_wkid_is_preferred_over_the_legacy_wkid():
     payload["spatialReference"] = {"wkid": 4326, "latestWkid": 3857}
     with pytest.raises(CrsMismatch, match="3857"):
         parse_roads(payload)
+
+
+def test_boundary_straddling_geometry_is_accepted_rather_than_rejected():
+    # An esriSpatialRelIntersects query returns a road crossing the box in full,
+    # so its far vertices are legitimately outside. Measured on a real query:
+    # 967 of 24,980 vertices outside, across 10 straddling features. Asserting
+    # containment here rejected correct data and blocked corridor derivation.
+    payload = _payload()
+    tight = (-105.13, 39.25, -105.12, 39.26)
+    assert parse_roads(payload, bbox_wgs84=tight)
+
+
+def test_geometry_far_outside_the_bbox_still_raises():
+    # The failure the check exists for: a service ignoring the filter and
+    # returning everything. Its signature is a continental extent, not a
+    # boundary overhang, so a vertex 30 deg away must still be rejected.
+    payload = _payload()
+    payload["features"][0]["geometry"]["paths"][0][0] = [-75.0, 39.25]
+    with pytest.raises(SuspiciousResponse, match="spatial filter"):
+        parse_roads(payload, bbox_wgs84=(-105.13, 39.25, -105.12, 39.26))
