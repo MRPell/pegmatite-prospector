@@ -8,7 +8,7 @@ anywhere, and no adapter is permitted to pass coordinates upward in anything
 other than `LIDAR_CRS`.
 """
 
-from functools import lru_cache
+from functools import cache
 
 from pyproj import Transformer
 
@@ -38,7 +38,7 @@ def assert_crs(actual, expected, what):
         raise CrsMismatch(f"{what} returned {actual}, expected {expected}")
 
 
-@lru_cache(maxsize=None)
+@cache
 def _transformer(src, dst):
     # Building a Transformer costs milliseconds and adapters call this per
     # feature. `always_xy` forces lon,lat / easting,northing ordering rather
