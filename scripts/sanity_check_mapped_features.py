@@ -25,7 +25,7 @@ import sys
 
 from pegmatite_prospector.detect.candidates import find_candidates
 from pegmatite_prospector.detect.config import DetectConfig
-from pegmatite_prospector.sources.crs import LIDAR_CRS, WGS84, reproject
+from pegmatite_prospector.sources.crs import DELIVERED_DEM_CRS, LIDAR_CRS, WGS84, reproject
 from pegmatite_prospector.sources.dem import window_around
 from pegmatite_prospector.sources.tnm import DEM_1M_DATASET, LIDAR_PROJECT, fetch_products
 from pegmatite_prospector.sources.usmin import fetch_usmin
@@ -132,8 +132,17 @@ def main(argv=None):
 
         note = ""
         try:
+            # DELIVERED_DEM_CRS, not LIDAR_CRS: the delivered 1 m DEM declares
+            # EPSG:26913 while the point-cloud metadata declares EPSG:6342. The
+            # two realizations are numerically identical under the installed
+            # pyproj, so nothing shifts -- but the assertion must name what the
+            # service actually sends or it stops being a guard.
             window = window_around(
-                covering[0].download_url, feature.easting, feature.northing, args.half_width
+                covering[0].download_url,
+                feature.easting,
+                feature.northing,
+                args.half_width,
+                expected_crs=DELIVERED_DEM_CRS,
             )
             # ground_return_counts is None: there is no point cloud here, so
             # every candidate's coverage_confidence comes back None. That is

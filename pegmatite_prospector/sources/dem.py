@@ -87,8 +87,15 @@ def read_window(url, bbox_utm, *, expected_crs=LIDAR_CRS):
         )
 
 
-def window_around(url, easting, northing, half_width_m):
-    """Read a square window of side `2 * half_width_m` centred on a point."""
+def window_around(url, easting, northing, half_width_m, *, expected_crs=LIDAR_CRS):
+    """Read a square window of side `2 * half_width_m` centred on a point.
+
+    `expected_crs` is threaded through rather than fixed, because the delivered
+    1 m DEM declares `DELIVERED_DEM_CRS` while rasters this project derives from
+    the point cloud declare `LIDAR_CRS`. The assertion must name whichever is
+    genuinely expected at the call site; defaulting it away would turn a real
+    guard into a rubber stamp.
+    """
     return read_window(
         url,
         (
@@ -97,4 +104,5 @@ def window_around(url, easting, northing, half_width_m):
             easting + half_width_m,
             northing + half_width_m,
         ),
+        expected_crs=expected_crs,
     )

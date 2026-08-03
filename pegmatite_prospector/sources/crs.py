@@ -20,6 +20,18 @@ WGS84 = "EPSG:4326"
 # NAD27. USMIN's WFS still publishes this; the offset from NAD83 in Colorado is
 # tens of metres, against a target 2 m across.
 NAD27 = "EPSG:4267"
+# What USGS actually delivers for the derived 1 m DEM: NAD83 / UTM 13N, the 1986
+# realization -- NOT the NAD83(2011) realization the point-cloud metadata
+# declares. Verified by reading tile headers: every CO_ArapahoRooseveltPikeNF_D23
+# 1 m tile reports EPSG:26913.
+#
+# With no NADCON5 grids installed, pyproj treats the two realizations as
+# numerically identical -- measured 0.000 m offset at Topaz Point -- so no
+# resampling is required and none is performed. This constant exists so the
+# boundary assertion can name the value the service really sends, rather than
+# being relaxed to accept whatever arrives. The distinction matters: the guard
+# should keep failing on an unexpected CRS, and 26913 is not unexpected.
+DELIVERED_DEM_CRS = "EPSG:26913"
 
 
 class CrsMismatch(ValueError):

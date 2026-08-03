@@ -92,3 +92,27 @@ def test_a_window_entirely_outside_the_raster_raises(tmp_path):
     _write_dem(path)
     with pytest.raises(ValueError, match="outside"):
         read_window(str(path), (500_000.0, 4_400_000.0, 500_100.0, 4_400_100.0))
+
+
+def test_the_delivered_dem_crs_is_the_one_usgs_actually_sends():
+    # Verified against tile headers: the delivered 1 m DEM reports EPSG:26913,
+    # while the point-cloud metadata declares EPSG:6342. Assuming the latter made
+    # every windowed read of the delivered product raise.
+    from pegmatite_prospector.sources.crs import DELIVERED_DEM_CRS
+
+    assert DELIVERED_DEM_CRS == "EPSG:26913"
+
+
+def test_window_around_honours_an_explicit_expected_crs(tmp_path):
+    # A raster in the delivered DEM's CRS must read cleanly when that CRS is
+    # named, and still raise under the default -- otherwise threading the
+    # parameter through would be pointless.
+    from pegmatite_prospector.sources.crs import DELIVERED_DEM_CRS
+    from pegmatite_prospector.sources.dem import window_around
+
+    path = tmp_path / "delivered.tif"
+    _write_dem(path, crs="EPSG:26913")
+    window = window_around(str(path), 486_050.0, 4_345_050.0, 10.0, expected_crs=DELIVERED_DEM_CRS)
+    assert window.values.shape == (20, 20)
+    with pytest.raises(CrsMismatch):
+        window_around(str(path), 486_050.0, 4_345_050.0, 10.0)
