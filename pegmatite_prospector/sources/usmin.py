@@ -21,7 +21,7 @@ import re
 from dataclasses import dataclass
 
 from pegmatite_prospector.sources.crs import LIDAR_CRS, NAD27, assert_crs, reproject
-from pegmatite_prospector.sources.http import get_text
+from pegmatite_prospector.sources.http import SourceUnavailable, get_text
 
 USMIN_URL = "https://mrdata.usgs.gov/services/usmin"
 USMIN_SOURCE_CRS = NAD27
@@ -59,12 +59,30 @@ def parse_usmin(xml):
     the Devils Head corridor genuinely contains no USMIN features, and that is
     a finding rather than a failure.
     """
-    declared = _SRS.search(xml)
-    if declared is not None:
-        assert_crs(declared.group(1), USMIN_SOURCE_CRS, "usmin")
+    members = xml.split(_MEMBER)[1:]
+
+    # Assert *every* declared srsName, not just the first. The first in the
+    # document is the collection-level `boundedBy` envelope, so checking only
+    # that one would miss a single feature whose own geometry had migrated --
+    # and one silently double-shifted point is exactly the failure this guard
+    # exists to prevent.
+    declared = set(_SRS.findall(xml))
+    if members and not declared:
+        # Absent is as dangerous as wrong: with no declaration, converting as
+        # though the source were NAD27 shifts every point by tens of metres if
+        # the service has quietly migrated. An empty collection is exempt
+        # because it carries no coordinates to mis-convert, which is what keeps
+        # the "zero features is a finding, not a failure" behaviour intact.
+        raise SourceUnavailable(
+            "usmin returned features with no srsName anywhere; the source datum cannot be "
+            "verified, and assuming NAD27 would silently shift every point if the service "
+            "has migrated"
+        )
+    for srs in sorted(declared):
+        assert_crs(srs, USMIN_SOURCE_CRS, "usmin")
 
     features = []
-    for member in xml.split(_MEMBER)[1:]:
+    for member in members:
         # Take the last single-pair coordinates element. Each member emits its
         # boundedBy envelope (two space-separated pairs) before the point.
         points = [c for c in _COORDS.findall(member) if len(c.split()) == 1]
