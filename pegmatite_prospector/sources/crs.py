@@ -63,10 +63,10 @@ def reproject(xs, ys, src, dst):
     """Convert coordinate sequences from `src` to `dst`, returning lists.
 
     Returns `(xs, ys)` in `dst` axis order: longitude/easting first. Same-CRS
-    conversion is short-circuited rather than round-tripped through pyproj,
-    because pyproj can introduce sub-micron drift on an identity transform and
-    tests that assert exact round-tripping are more useful than tests that
-    tolerate noise.
+    conversion is short-circuited rather than round-tripped through pyproj: it
+    avoids building a transformer for a no-op, and it makes the identity case
+    exact by construction rather than by the behaviour of whichever pyproj
+    version happens to be installed.
     """
     if len(xs) != len(ys):
         raise ValueError(f"xs and ys must be the same length, got {len(xs)} and {len(ys)}")
