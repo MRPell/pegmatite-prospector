@@ -60,10 +60,14 @@ planned yet — the spec gates them on this plan's result.
 
 | File | Responsibility |
 | --- | --- |
+| `__init__.py` | Empty. Present only so the pure helpers in these scripts are importable by tests. |
 | `derive_corridor.py` | Anchor → FSR 300 → buffer → tile grid → **print the bill and stop**. |
 | `sanity_check_mapped_features.py` | Stream 1 m DEM windows at USMIN features, run the detector, report. |
 
-**Tests** mirror the package layout: `tests/sources/`, `tests/aoi/`, and
+`scripts/` is deliberately excluded from `[tool.setuptools.packages.find].include`, so it is never
+installed with the package. Its pure helpers are tested from `tests/scripts/`.
+
+**Tests** mirror the package layout: `tests/sources/`, `tests/aoi/`, `tests/scripts/`, and
 `tests/sources/fixtures/` for recorded responses.
 
 ---
@@ -201,7 +205,7 @@ anywhere, and no adapter is permitted to pass coordinates upward in anything
 other than `LIDAR_CRS`.
 """
 
-from functools import lru_cache
+from functools import cache
 
 from pyproj import Transformer
 
@@ -213,6 +217,18 @@ WGS84 = "EPSG:4326"
 # NAD27. USMIN's WFS still publishes this; the offset from NAD83 in Colorado is
 # tens of metres, against a target 2 m across.
 NAD27 = "EPSG:4267"
+# What USGS actually delivers for the derived 1 m DEM: NAD83 / UTM 13N, the 1986
+# realization -- NOT the NAD83(2011) realization the point-cloud metadata
+# declares. Verified by reading tile headers: every CO_ArapahoRooseveltPikeNF_D23
+# 1 m tile reports EPSG:26913.
+#
+# With no NADCON5 grids installed, pyproj treats the two realizations as
+# numerically identical -- measured 0.000 m offset at Topaz Point -- so no
+# resampling is required and none is performed. This constant exists so the
+# boundary assertion can name the value the service really sends, rather than
+# being relaxed to accept whatever arrives. The distinction matters: the guard
+# should keep failing on an unexpected CRS, and 26913 is not unexpected.
+DELIVERED_DEM_CRS = "EPSG:26913"
 
 
 class CrsMismatch(ValueError):
@@ -231,7 +247,7 @@ def assert_crs(actual, expected, what):
         raise CrsMismatch(f"{what} returned {actual}, expected {expected}")
 
 
-@lru_cache(maxsize=None)
+@cache
 def _transformer(src, dst):
     # Building a Transformer costs milliseconds and adapters call this per
     # feature. `always_xy` forces lon,lat / easting,northing ordering rather
@@ -300,6 +316,7 @@ EPSG:4267, and the offset near Topaz Point is tens of metres against a
 - Consumes: nothing from earlier tasks.
 - Produces:
   - `class SourceUnavailable(RuntimeError)`
+  - `classify_status(status_code) -> "ok" | "retry" | "fatal"` (pure; the testable seam)
   - `get_json(url, params, *, timeout=60.0, attempts=4, what=None) -> dict`
   - `get_text(url, params, *, timeout=60.0, attempts=4, what=None) -> str`
     (`what` names the source in error messages; defaults to the URL)
@@ -404,18 +421,44 @@ class SuspiciousResponse(RuntimeError):
 _RETRY_STATUS = frozenset({429, 500, 502, 503, 504})
 
 
+def classify_status(status_code):
+    """Return `"ok"`, `"retry"`, or `"fatal"` for an HTTP status code.
+
+    Extracted as a pure function because it is the load-bearing decision in
+    `_get`, and the only part of it testable without mocking the boundary. An
+    earlier revision folded it into `_get` and called `raise_for_status()`
+    inside the same `try` that catches `RequestException`; since `HTTPError`
+    subclasses `RequestException`, every 404 was swallowed and retried through
+    the full backoff before being reported. Measured against a real 404 on a
+    slow service that cost **128.8 s** rather than the 7 s of intended sleep,
+    because each retry also pays the request round-trip. Keeping the decision
+    separate makes that class of mistake visible.
+    """
+    if status_code in _RETRY_STATUS:
+        return "retry"
+    if 200 <= status_code < 400:
+        return "ok"
+    return "fatal"
+
+
 def _get(url, params, timeout, attempts, what):
     last = None
     for attempt in range(attempts):
+        # `requests.get` is the only call inside the `try`, so no HTTP status
+        # exception can be mistaken for a transport failure.
         try:
             response = requests.get(url, params=params, timeout=timeout)
-            if response.status_code in _RETRY_STATUS:
-                last = f"HTTP {response.status_code}"
-            else:
-                response.raise_for_status()
-                return response
         except requests.RequestException as exc:
             last = str(exc)
+        else:
+            verdict = classify_status(response.status_code)
+            if verdict == "ok":
+                return response
+            if verdict == "fatal":
+                raise SourceUnavailable(
+                    f"{what}: HTTP {response.status_code} {response.reason}, not retryable"
+                )
+            last = f"HTTP {response.status_code} {response.reason}"
         if attempt < attempts - 1:
             # Exponential backoff. These are public services with no SLA and
             # observed rate limiting; hammering them is how a transient outage
@@ -674,7 +717,7 @@ than loudly."
 - Test: `tests/sources/test_roads.py`
 
 **Interfaces:**
-- Consumes: `sources.crs` (`WGS84`, `LIDAR_CRS`, `reproject`), `sources.http`
+- Consumes: `sources.crs` (`WGS84`, `LIDAR_CRS`, `assert_crs`, `reproject`), `sources.http`
   (`get_json`, `assert_within_bbox`).
 - Produces:
   - `ROAD_SERVICE_URL` (str), `ROAD_SOURCE_CRS = WGS84`
@@ -826,8 +869,8 @@ of carrying it forward.
 
 from dataclasses import dataclass
 
-from pegmatite_prospector.sources.crs import LIDAR_CRS, WGS84, reproject
-from pegmatite_prospector.sources.http import assert_within_bbox, get_json
+from pegmatite_prospector.sources.crs import LIDAR_CRS, WGS84, assert_crs, reproject
+from pegmatite_prospector.sources.http import SuspiciousResponse, get_json
 
 ROAD_SERVICE_URL = (
     "https://apps.fs.usda.gov/arcx/rest/services/EDW/EDW_RoadBasic_01/MapServer/0/query"
@@ -844,6 +887,39 @@ class MissingFieldError(ValueError):
     """A response arrived but lacked a field the adapter depends on."""
 
 
+def _assert_response_crs(payload):
+    """Verify the service honoured the requested output CRS.
+
+    The query sends `outSR=4326`, but a request parameter is a request, not a
+    guarantee, and the response carries its own `spatialReference` -- so the
+    check is available for free. Skipping it is exactly the silent-CRS-mismatch
+    failure this project names as its top risk: coordinates arriving in an
+    unexpected frame get reprojected as though they were WGS84 and come out as
+    plausible-looking, confidently wrong metres that nothing downstream can
+    detect.
+
+    A response with no `spatialReference` raises rather than defaulting. The
+    field is present in every observed response, so its absence means the
+    service changed shape, and assuming a frame at that point is the one thing
+    this function exists to prevent.
+    """
+    spatial_reference = payload.get("spatialReference")
+    if not spatial_reference:
+        raise MissingFieldError(
+            "road service response has no 'spatialReference'; the output CRS cannot be "
+            "verified, and assuming one risks reprojecting from the wrong frame"
+        )
+    # ArcGIS reports both; `latestWkid` is the current authority code where they
+    # differ (e.g. 102100 against 3857 for Web Mercator).
+    wkid = spatial_reference.get("latestWkid") or spatial_reference.get("wkid")
+    if wkid is None:
+        raise MissingFieldError(
+            f"road service 'spatialReference' carries neither wkid nor latestWkid: "
+            f"{spatial_reference}"
+        )
+    assert_crs(f"EPSG:{wkid}", ROAD_SOURCE_CRS, "usfs roads")
+
+
 @dataclass(frozen=True)
 class RoadSegment:
     """One road feature, geometry already in `LIDAR_CRS` metres."""
@@ -858,6 +934,48 @@ class RoadSegment:
     loc_error: str
 
 
+# The query uses `esriSpatialRelIntersects`, so a road crossing the boundary is
+# returned *in full* and its far vertices legitimately fall outside the requested
+# box. Containment is therefore the wrong assertion: it fires on correct data.
+# Measured on a real 0.5 deg query -- 245 features, 24,980 vertices, 967 of them
+# (3.9%) outside the box, across 10 boundary-straddling features.
+#
+# What still needs catching is a service that ignored the filter and returned
+# everything, as MRDS was observed doing. Its signature is an extent spanning the
+# continent, not one overhanging a boundary by a single road's length. One degree
+# is ~85 km of longitude here -- larger than any single Forest Service road
+# feature, and roughly 58x smaller than the span of a national response. Largest
+# overhang actually observed: 0.021 deg.
+_MAX_OVERHANG_DEG = 1.0
+
+
+def _assert_bbox_was_applied(points, bbox, what):
+    """Raise unless the returned extent is consistent with the requested bbox.
+
+    Deliberately weaker than containment, because an intersects query cannot
+    promise containment. This asks only whether the filter was applied at all.
+    """
+    if not points:
+        return
+    minx, miny, maxx, maxy = bbox
+    xs = [x for x, _ in points]
+    ys = [y for _, y in points]
+    overhangs = {
+        "west": minx - min(xs),
+        "east": max(xs) - maxx,
+        "south": miny - min(ys),
+        "north": max(ys) - maxy,
+    }
+    worst_side = max(overhangs, key=overhangs.__getitem__)
+    worst = overhangs[worst_side]
+    if worst > _MAX_OVERHANG_DEG:
+        raise SuspiciousResponse(
+            f"{what}: returned geometry extends {worst:.2f} deg beyond the requested bbox "
+            f"on the {worst_side} side, over the {_MAX_OVERHANG_DEG} deg allowance; the "
+            "spatial filter appears not to have been applied"
+        )
+
+
 def parse_roads(payload, *, bbox_wgs84=None):
     """Convert an ArcGIS query response into `RoadSegment`s in `LIDAR_CRS`.
 
@@ -867,6 +985,8 @@ def parse_roads(payload, *, bbox_wgs84=None):
     """
     if "error" in payload:
         raise MissingFieldError(f"road service error: {payload['error'].get('message')}")
+
+    _assert_response_crs(payload)
 
     features = payload.get("features")
     if features is None:
@@ -907,7 +1027,7 @@ def parse_roads(payload, *, bbox_wgs84=None):
         )
 
     if bbox_wgs84 is not None:
-        assert_within_bbox(all_points, bbox_wgs84, "usfs roads")
+        _assert_bbox_was_applied(all_points, bbox_wgs84, "usfs roads")
     return segments
 
 
@@ -1192,8 +1312,9 @@ latitude scale factor at every step."
 - Test: `tests/sources/test_tnm.py`
 
 **Interfaces:**
-- Consumes: `sources.http` (`get_json`, `SourceUnavailable`), `sources.crs` (`WGS84`),
-  `aoi.tilegrid` (`tile_cells`, `cell_bounds`).
+- Consumes: `sources.http` (`get_json`, `SourceUnavailable`), `sources.crs` (`WGS84`, `LIDAR_CRS`,
+  `reproject`), `aoi.tilegrid` (`tile_cells`, `cell_bounds`). Note the direction of that last
+  dependency: `sources/` may import from pure `aoi/`, never the reverse, so no cycle is possible.
 - Produces:
   - `TNM_URL`, `TNM_SOURCE_CRS = WGS84`, `LPC_DATASET`, `DEM_1M_DATASET`
   - `@dataclass(frozen=True) class Product` with `title: str`, `download_url: str`,
@@ -1287,6 +1408,31 @@ def test_a_total_present_but_items_missing_raises():
         parse_products({"total": 5})
 
 
+def test_a_product_extent_in_metres_rather_than_degrees_raises():
+    # TNM publishes no CRS field -- `extent` is the literal string "Varies" -- so
+    # an authority-code assertion is impossible here. The magnitude check is the
+    # strongest guarantee this API affords: projected easting lands in the
+    # hundreds of thousands, far outside the geographic range.
+    payload = {
+        "total": 1,
+        "items": [
+            {
+                "title": "projected by mistake",
+                "downloadURL": "https://example.invalid/a.laz",
+                "sizeInBytes": 1,
+                "boundingBox": {
+                    "minX": 486000.0,
+                    "minY": 4345000.0,
+                    "maxX": 487000.0,
+                    "maxY": 4346000.0,
+                },
+            }
+        ],
+    }
+    with pytest.raises(SourceUnavailable, match="geographic frame"):
+        parse_products(payload)
+
+
 def test_missing_cells_reports_grid_cells_no_product_covers():
     # The independent expectation that gives the empty-200 guard teeth: if
     # discovery returns fewer tiles than the 1 km grid predicts, the shortfall
@@ -1348,7 +1494,7 @@ alone.
 from dataclasses import dataclass
 
 from pegmatite_prospector.aoi.tilegrid import cell_bounds, tile_cells
-from pegmatite_prospector.sources.crs import LIDAR_CRS, WGS84, reproject
+from pegmatite_prospector.sources.crs import DELIVERED_DEM_CRS, LIDAR_CRS, WGS84, reproject
 from pegmatite_prospector.sources.http import SourceUnavailable, get_json
 
 TNM_URL = "https://tnmaccess.nationalmap.gov/api/v1/products"
@@ -1356,6 +1502,22 @@ TNM_SOURCE_CRS = WGS84
 
 LPC_DATASET = "Lidar Point Cloud (LPC)"
 DEM_1M_DATASET = "Digital Elevation Model (DEM) 1 meter"
+
+# The single acquisition this project uses: QL1, 0.5 m DEM GSD, one sensor, one
+# season, one spec, covering every named miarolitic intrusive center. That
+# single-acquisition coverage is precisely what lets detection thresholds
+# calibrated in one district transfer elsewhere without cross-project bias, so
+# mixing acquisitions would forfeit the property the whole method rests on.
+#
+# Filtering is necessary because TNM's `datasets` parameter selects by product
+# TYPE, not by project, so a corridor query returns every overlapping
+# acquisition. Measured on the Topaz Point corridor: 18 D23 tiles (2.31 GB) plus
+# 18 tiles of CO_Central_and_WesternCO_2016_A16 (1.20 GB) -- 36 tiles and 3.51 GB
+# against the 18 actually wanted. The parent spec names that 2016 coverage as
+# materially weaker and unused except as a change-detection reference, so
+# presenting it in an approval bill would invite a human to authorise exactly the
+# data the design rejects.
+LIDAR_PROJECT = "CO_ArapahoRooseveltPikeNF_D23"
 
 
 @dataclass(frozen=True)
@@ -1366,6 +1528,36 @@ class Product:
     download_url: str
     size_bytes: int
     bbox_wgs84: tuple[float, float, float, float]
+
+
+def _assert_geographic(bbox, title):
+    """Reject a product extent that is not plausibly in degrees.
+
+    Unlike the road service, TNM publishes **no CRS field to assert against**:
+    items carry a `boundingBox` and an `extent` whose value is the literal
+    string `"Varies"`, and the response has no `spatialReference` anywhere. So
+    the authority-code check that `roads.py` performs is simply unavailable
+    here, and the declared frame rests on API documentation rather than on
+    anything the payload states.
+
+    What can still be checked is the magnitude. A switch to projected
+    coordinates would put easting in the hundreds of thousands, far outside the
+    geographic range, so this catches the coarse version of the failure even
+    though it cannot catch a swap between two different geographic datums. A
+    weaker guarantee than an authority code, and the strongest this API affords
+    -- recorded so the difference is not mistaken for an oversight.
+    """
+    minx, miny, maxx, maxy = bbox
+    if not all(-180.0 <= v <= 180.0 for v in (minx, maxx)):
+        raise SourceUnavailable(
+            f"TNM item {title!r} reports longitude outside [-180, 180]: {bbox}. The extent "
+            "is not in the geographic frame this adapter assumes."
+        )
+    if not all(-90.0 <= v <= 90.0 for v in (miny, maxy)):
+        raise SourceUnavailable(
+            f"TNM item {title!r} reports latitude outside [-90, 90]: {bbox}. The extent "
+            "is not in the geographic frame this adapter assumes."
+        )
 
 
 def parse_products(payload):
@@ -1399,9 +1591,11 @@ def parse_products(payload):
                 f"TNM item {item.get('title')!r} has no usable boundingBox; tile identity "
                 "comes from this field, so it cannot be defaulted"
             ) from exc
+        title = str(item.get("title") or "")
+        _assert_geographic(bbox, title)
         products.append(
             Product(
-                title=str(item.get("title") or ""),
+                title=title,
                 download_url=str(item.get("downloadURL") or ""),
                 size_bytes=int(item.get("sizeInBytes") or 0),
                 bbox_wgs84=bbox,
@@ -1410,15 +1604,35 @@ def parse_products(payload):
     return products
 
 
-def fetch_products(dataset, bbox_wgs84, *, max_items=500):
-    """Fetch products of `dataset` intersecting `bbox_wgs84`. Performs I/O."""
+def products_for_project(products, project):
+    """Keep only the products belonging to one 3DEP acquisition.
+
+    Matched on the product title, which carries the project name -- e.g.
+    `USGS Lidar Point Cloud CO_ArapahoRooseveltPikeNF_D23 48904342`. A substring
+    test rather than a parse: the title format is not contractual, and a parse
+    that silently mismatched would drop every tile and report an empty corridor,
+    which is the failure mode this project is least willing to accept.
+    """
+    if not project:
+        raise ValueError("project must be a non-empty string; an empty filter keeps everything")
+    return [p for p in products if project in p.title]
+
+
+def fetch_products(dataset, bbox_wgs84, *, project=None, max_items=500):
+    """Fetch products of `dataset` intersecting `bbox_wgs84`. Performs I/O.
+
+    Passing `project` restricts the result to one acquisition -- see
+    `LIDAR_PROJECT` for why that matters. Omitting it returns every overlapping
+    acquisition, which is what the raw service does.
+    """
     params = {
         "datasets": dataset,
         "bbox": ",".join(f"{v:.6f}" for v in bbox_wgs84),
         "max": str(max_items),
         "outputFormat": "JSON",
     }
-    return parse_products(get_json(TNM_URL, params, what=f"TNM {dataset}"))
+    products = parse_products(get_json(TNM_URL, params, what=f"TNM {dataset}"))
+    return products if project is None else products_for_project(products, project)
 
 
 def missing_cells(products, bbox_utm):
@@ -1455,7 +1669,7 @@ def missing_cells(products, bbox_utm):
 .venv/bin/python -m pytest tests/sources/test_tnm.py -v
 ```
 
-Expected: 7 passed.
+Expected: 8 passed.
 
 - [ ] **Step 6: Lint and commit**
 
@@ -1634,7 +1848,7 @@ import re
 from dataclasses import dataclass
 
 from pegmatite_prospector.sources.crs import LIDAR_CRS, NAD27, assert_crs, reproject
-from pegmatite_prospector.sources.http import get_text
+from pegmatite_prospector.sources.http import SourceUnavailable, get_text
 
 USMIN_URL = "https://mrdata.usgs.gov/services/usmin"
 USMIN_SOURCE_CRS = NAD27
@@ -1672,12 +1886,30 @@ def parse_usmin(xml):
     the Devils Head corridor genuinely contains no USMIN features, and that is
     a finding rather than a failure.
     """
-    declared = _SRS.search(xml)
-    if declared is not None:
-        assert_crs(declared.group(1), USMIN_SOURCE_CRS, "usmin")
+    members = xml.split(_MEMBER)[1:]
+
+    # Assert *every* declared srsName, not just the first. The first in the
+    # document is the collection-level `boundedBy` envelope, so checking only
+    # that one would miss a single feature whose own geometry had migrated --
+    # and one silently double-shifted point is exactly the failure this guard
+    # exists to prevent.
+    declared = set(_SRS.findall(xml))
+    if members and not declared:
+        # Absent is as dangerous as wrong: with no declaration, converting as
+        # though the source were NAD27 shifts every point by tens of metres if
+        # the service has quietly migrated. An empty collection is exempt
+        # because it carries no coordinates to mis-convert, which is what keeps
+        # the "zero features is a finding, not a failure" behaviour intact.
+        raise SourceUnavailable(
+            "usmin returned features with no srsName anywhere; the source datum cannot be "
+            "verified, and assuming NAD27 would silently shift every point if the service "
+            "has migrated"
+        )
+    for srs in sorted(declared):
+        assert_crs(srs, USMIN_SOURCE_CRS, "usmin")
 
     features = []
-    for member in xml.split(_MEMBER)[1:]:
+    for member in members:
         # Take the last single-pair coordinates element. Each member emits its
         # boundedBy envelope (two space-separated pairs) before the point.
         points = [c for c in _COORDS.findall(member) if len(c.split()) == 1]
@@ -1958,8 +2190,15 @@ def read_window(url, bbox_utm, *, expected_crs=LIDAR_CRS):
         )
 
 
-def window_around(url, easting, northing, half_width_m):
-    """Read a square window of side `2 * half_width_m` centred on a point."""
+def window_around(url, easting, northing, half_width_m, *, expected_crs=LIDAR_CRS):
+    """Read a square window of side `2 * half_width_m` centred on a point.
+
+    `expected_crs` is threaded through rather than fixed, because the delivered
+    1 m DEM declares `DELIVERED_DEM_CRS` while rasters this project derives from
+    the point cloud declare `LIDAR_CRS`. The assertion must name whichever is
+    genuinely expected at the call site; defaulting it away would turn a real
+    guard into a rubber stamp.
+    """
     return read_window(
         url,
         (
@@ -1968,6 +2207,7 @@ def window_around(url, easting, northing, half_width_m):
             easting + half_width_m,
             northing + half_width_m,
         ),
+        expected_crs=expected_crs,
     )
 ```
 
@@ -2001,9 +2241,10 @@ detector."
 ### Task 9: The corridor derivation script and the download gate
 
 **Files:**
-- Create: `scripts/derive_corridor.py`
+- Create: `scripts/__init__.py`, `scripts/derive_corridor.py`
+- Create: `tests/scripts/__init__.py`
 - Modify: `.gitignore` (add `data/` if absent)
-- Test: `tests/aoi/test_download_gate.py`
+- Test: `tests/scripts/test_download_gate.py`
 
 **Interfaces:**
 - Consumes: `sources.roads.fetch_roads`, `sources.tnm.fetch_products`/`missing_cells`,
@@ -2015,7 +2256,7 @@ detector."
 
 - [ ] **Step 1: Write the failing test**
 
-Create `tests/aoi/test_download_gate.py`:
+Create `tests/scripts/test_download_gate.py`:
 
 ```python
 import pytest
@@ -2078,15 +2319,29 @@ def test_an_empty_product_list_does_not_report_a_zero_byte_download_as_fine():
 - [ ] **Step 2: Run the test to verify it fails**
 
 ```bash
-.venv/bin/python -m pytest tests/aoi/test_download_gate.py -v
+.venv/bin/python -m pytest tests/scripts/test_download_gate.py -v
 ```
 
 Expected: `ModuleNotFoundError: No module named 'scripts'`.
 
 - [ ] **Step 3: Write the implementation**
 
-Create `scripts/__init__.py` as an empty file (so the tests can import it), then
-`scripts/derive_corridor.py`:
+Create `scripts/__init__.py` and `tests/scripts/__init__.py` as empty files, then
+`scripts/derive_corridor.py`.
+
+The two `__init__.py` files are load-bearing for the import in the test above. `tests/` and
+`tests/aoi/` already carry one, so pytest uses prepend import mode and inserts the first parent
+directory *without* an `__init__.py` — the repository root — onto `sys.path`. That is what makes
+`import scripts` resolve. `scripts` is deliberately not in
+`[tool.setuptools.packages.find].include`, so it is never installed as part of the package; it is
+importable in the test session only.
+
+```bash
+mkdir -p scripts tests/scripts
+touch scripts/__init__.py tests/scripts/__init__.py
+```
+
+Then `scripts/derive_corridor.py`:
 
 ```python
 """Derive the Topaz Point corridor and report the download bill. Downloads nothing.
@@ -2109,7 +2364,12 @@ from pegmatite_prospector.aoi.corridor import corridor_bbox
 from pegmatite_prospector.aoi.tilegrid import tile_cells
 from pegmatite_prospector.sources.crs import LIDAR_CRS, WGS84, reproject
 from pegmatite_prospector.sources.roads import fetch_roads
-from pegmatite_prospector.sources.tnm import LPC_DATASET, fetch_products, missing_cells
+from pegmatite_prospector.sources.tnm import (
+    LIDAR_PROJECT,
+    LPC_DATASET,
+    fetch_products,
+    missing_cells,
+)
 
 # Topaz Point Picnic Area, a.k.a. Virgins Bath Picnic Ground: 8,809 ft, on the
 # Devils Head 7.5' quad. The one human-supplied input in the whole derivation,
@@ -2199,8 +2459,8 @@ def main(argv=None):
     )
     bbox_wgs84 = (xs[0], ys[0], xs[1], ys[1])
 
-    print("Discovering lidar tiles...", file=sys.stderr)
-    products = fetch_products(LPC_DATASET, bbox_wgs84)
+    print(f"Discovering lidar tiles for {LIDAR_PROJECT}...", file=sys.stderr)
+    products = fetch_products(LPC_DATASET, bbox_wgs84, project=LIDAR_PROJECT)
     print(format_download_bill(products, missing_cells(products, bbox_utm)))
     return 0
 
@@ -2212,7 +2472,7 @@ if __name__ == "__main__":
 - [ ] **Step 4: Run the test to verify it passes**
 
 ```bash
-.venv/bin/python -m pytest tests/aoi/test_download_gate.py -v
+.venv/bin/python -m pytest tests/scripts/test_download_gate.py -v
 ```
 
 Expected: 6 passed.
@@ -2233,15 +2493,16 @@ Expected: `data/` and the raster/vector patterns all present.
 ```
 
 Expected: a corridor near 2.0 × 4.6 km / ~9.3 km², around 18 grid cells, and a bill of roughly
-1.0–1.6 GB. **Record the actual figures in the commit message.** If discovery reports missing cells,
+2.0–2.6 GB (real D23 tiles here average ~128 MB, not the 75 MB used for the earlier
+back-of-envelope estimate). **Record the actual figures in the commit message.** If discovery reports missing cells,
 do not proceed to Task 10 — investigate whether the shortfall is real coverage or the empty-200
 failure. If TNM raises `SourceUnavailable`, that is the guard working; retry later.
 
 - [ ] **Step 7: Lint and commit**
 
 ```bash
-.venv/bin/ruff format scripts tests/aoi && .venv/bin/ruff check scripts tests/aoi
-git add scripts/__init__.py scripts/derive_corridor.py tests/aoi/test_download_gate.py .gitignore
+.venv/bin/ruff format scripts tests/scripts && .venv/bin/ruff check scripts tests/scripts
+git add scripts/__init__.py scripts/derive_corridor.py tests/scripts/__init__.py tests/scripts/test_download_gate.py .gitignore
 git commit -m "feat(scripts): derive the Topaz Point corridor and gate the download
 
 Resolves FSR 300, trims to the along-road limit, buffers, and reports
@@ -2262,7 +2523,7 @@ The gate on Plan 2. Runs the existing detector against mapped features on a stre
 
 **Files:**
 - Create: `scripts/sanity_check_mapped_features.py`
-- Test: `tests/aoi/test_sanity_report.py`
+- Test: `tests/scripts/test_sanity_report.py`
 
 **Interfaces:**
 - Consumes: `sources.usmin.fetch_usmin`, `sources.tnm.fetch_products`, `sources.dem.window_around`,
@@ -2281,7 +2542,7 @@ its own output**, so a later reader cannot mistake it for validation.
 
 - [ ] **Step 1: Write the failing test**
 
-Create `tests/aoi/test_sanity_report.py`:
+Create `tests/scripts/test_sanity_report.py`:
 
 ```python
 from pegmatite_prospector.detect.candidates import Candidate
@@ -2373,7 +2634,7 @@ def test_an_empty_row_list_reports_that_no_features_were_testable():
 - [ ] **Step 2: Run the test to verify it fails**
 
 ```bash
-.venv/bin/python -m pytest tests/aoi/test_sanity_report.py -v
+.venv/bin/python -m pytest tests/scripts/test_sanity_report.py -v
 ```
 
 Expected: `ModuleNotFoundError: No module named 'scripts.sanity_check_mapped_features'`.
@@ -2412,7 +2673,7 @@ from pegmatite_prospector.detect.candidates import find_candidates
 from pegmatite_prospector.detect.config import DetectConfig
 from pegmatite_prospector.sources.crs import LIDAR_CRS, WGS84, reproject
 from pegmatite_prospector.sources.dem import window_around
-from pegmatite_prospector.sources.tnm import DEM_1M_DATASET, fetch_products
+from pegmatite_prospector.sources.tnm import DEM_1M_DATASET, LIDAR_PROJECT, fetch_products
 from pegmatite_prospector.sources.usmin import fetch_usmin
 
 # The Dakan Mountain and Devils Head quads, where the nearest mapped features to
@@ -2454,6 +2715,15 @@ def format_sanity_report(rows):
         "  plus-or-minus 12-40 m from 1:24,000 digitising. Treat a hit as",
         "  'nothing is obviously broken', never as validation.",
         "",
+        "  A MISS proves as little as a hit, for the same reason. max_diameter_m",
+        "  is 30 m, so a 100 m open pit is rejected BY DESIGN: zero candidates at",
+        "  such a feature is correct behaviour, not a defect. The signal is the",
+        "  aggregate, not the row -- most features hitting means nothing is",
+        "  obviously broken; ALL of them silent would mean something is; a few",
+        "  scattered NO DETECTION rows mean neither. Check `nearest` against the",
+        "  plus-or-minus 12-40 m above before treating any single hit as related",
+        "  to its feature at all.",
+        "",
         f"  {silent} of {len(rows)} features produced no candidates at all.",
         "",
         f"  {'type':22s} {'quad':16s} {'cands':>6s} {'nearest':>9s}",
@@ -2481,8 +2751,15 @@ def main(argv=None):
     features = fetch_usmin(SEARCH_BBOX_WGS84)
     print(f"  {len(features)} features", file=sys.stderr)
 
-    print("Discovering 1 m DEM tiles...", file=sys.stderr)
-    products = fetch_products(DEM_1M_DATASET, SEARCH_BBOX_WGS84)
+    # Filtered to the one acquisition, for the same reason the corridor gate is:
+    # this query returns four overlapping acquisitions (measured: 3 D23, 3 from
+    # 2016, 1 from CO_EasternColorado_2018_A18, 1 from CO_DRCOG_2020_B20), and the
+    # parent spec names every predecessor as materially weaker and unused except
+    # as a change-detection reference. Without the filter, `covering[0]` below
+    # could hand the detector a 2016 raster and the whole check would be measuring
+    # the wrong data while looking like it worked.
+    print(f"Discovering 1 m DEM tiles for {LIDAR_PROJECT}...", file=sys.stderr)
+    products = fetch_products(DEM_1M_DATASET, SEARCH_BBOX_WGS84, project=LIDAR_PROJECT)
     print(f"  {len(products)} DEM tiles", file=sys.stderr)
 
     config = DetectConfig()
@@ -2506,8 +2783,17 @@ def main(argv=None):
 
         note = ""
         try:
+            # DELIVERED_DEM_CRS, not LIDAR_CRS: the delivered 1 m DEM declares
+            # EPSG:26913 while the point-cloud metadata declares EPSG:6342. The
+            # two realizations are numerically identical under the installed
+            # pyproj, so nothing shifts -- but the assertion must name what the
+            # service actually sends or it stops being a guard.
             window = window_around(
-                covering[0].download_url, feature.easting, feature.northing, args.half_width
+                covering[0].download_url,
+                feature.easting,
+                feature.northing,
+                args.half_width,
+                expected_crs=DELIVERED_DEM_CRS,
             )
             # ground_return_counts is None: there is no point cloud here, so
             # every candidate's coverage_confidence comes back None. That is
@@ -2515,7 +2801,13 @@ def main(argv=None):
             candidates = find_candidates(
                 window.values, window.cellsize, window.transform, config
             )
-        except Exception as exc:  # noqa: BLE001 - a per-feature failure must not end the run
+        except Exception as exc:  # noqa: BLE001
+            # A per-feature failure must not end the run: 11 identical notes made the
+            # CRS bug's systematic nature obvious, where crashing on the first
+            # feature would have looked like one bad tile. The noqa is required --
+            # BLE001 is in ruff 0.16.1's default rule set, so removing it fails
+            # `ruff check` even though this pyproject.toml selects no rules
+            # explicitly.
             candidates = []
             note = f"{type(exc).__name__}: {exc}"
 
@@ -2540,7 +2832,7 @@ if __name__ == "__main__":
 - [ ] **Step 4: Run the test to verify it passes**
 
 ```bash
-.venv/bin/python -m pytest tests/aoi/test_sanity_report.py -v
+.venv/bin/python -m pytest tests/scripts/test_sanity_report.py -v
 ```
 
 Expected: 6 passed.
@@ -2573,8 +2865,8 @@ test fails, stop — this plan must not touch `terrain/` or `detect/`.
 - [ ] **Step 7: Lint and commit**
 
 ```bash
-.venv/bin/ruff format scripts tests/aoi && .venv/bin/ruff check scripts tests/aoi
-git add scripts/sanity_check_mapped_features.py tests/aoi/test_sanity_report.py
+.venv/bin/ruff format scripts tests/scripts && .venv/bin/ruff check scripts tests/scripts
+git add scripts/sanity_check_mapped_features.py tests/scripts/test_sanity_report.py
 git commit -m "feat(scripts): add the desk-only detector sanity check
 
 Streams small windows of the delivered 1 m DEM at each mapped USMIN

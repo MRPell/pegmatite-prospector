@@ -67,11 +67,14 @@ Measured sizings, from real road geometry:
 
 | Corridor | Extent | Area | Tiles | Size |
 | --- | --- | --- | --- | --- |
-| ±1 km, 400 m | 1.0 × 2.6 km | 2.6 km² | 8 | 0.60 GB |
-| ±2 km, 400 m | 1.4 × 3.6 km | 5.0 km² | 8 | 0.60 GB |
-| **±3 km, 400 m** | **2.0 × 4.6 km** | **9.3 km²** | **18** | **1.35 GB** |
+| ±1 km, 400 m | 1.0 × 2.6 km | 2.6 km² | 8 | ~1.02 GB |
+| ±2 km, 400 m | 1.4 × 3.6 km | 5.0 km² | 8 | ~1.02 GB |
+| **±3 km, 400 m** | **2.0 × 4.6 km** | **9.3 km²** | **18** | **~2.31 GB** |
 
-±3 km is chosen. Download is not the constraint — 1.35 GB against 163 GB free. The constraint is how
+Sizes are the tile count against the **~128 MB** a real D23 LPC tile averages, measured from TNM
+discovery. An earlier revision of this table assumed 75 MB/tile and understated every row by ~70%.
+
+±3 km is chosen. Download is not the constraint — ~2.31 GB against 163 GB free. The constraint is how
 much ground a person can search, so the extra reach buys somewhere better to *place* transects
 rather than more walking.
 
@@ -86,11 +89,23 @@ One adapter per source. Nothing above this layer knows HTTP exists.
 | Module | Endpoint | Source CRS |
 | --- | --- | --- |
 | `tnm.py` | `tnmaccess.nationalmap.gov/api/v1/products` | EPSG:4326 |
-| `dem.py` | `prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/...` via `/vsicurl` | EPSG:6342 |
-| `lidar.py` | `rockyweb.usgs.gov/vdelivery/.../LAZ/*.laz`, then PDAL | EPSG:6342 / EPSG:5703, GEOID18 |
+| `dem.py` | `prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/...` via `/vsicurl` | **EPSG:26913** |
+| `lidar.py` | `rockyweb.usgs.gov/vdelivery/.../LAZ/*.laz`, then PDAL | EPSG:6342 / EPSG:5703, GEOID18 — *unverified* |
 | `roads.py` | `apps.fs.usda.gov/arcx/rest/services/EDW/EDW_RoadBasic_01/MapServer/0/query` | EPSG:4326 |
 | `usmin.py` | `mrdata.usgs.gov/services/usmin`, WFS, `typeName=points-high` | **EPSG:4267 (NAD27)** |
 | `landstatus.py` | USFS `EDW_SurfaceOwnership_01`, `EDW_BasicOwnership_01`, `EDW_ForestSystemBoundaries_01`; BLM `Cadastral/BLM_Natl_PLSS_CadNSDI` | EPSG:4326 |
+
+Two notes on that table, both learned the hard way:
+
+- **`dem.py` reads EPSG:26913, not 6342.** Verified by reading tile headers: every delivered
+  `CO_ArapahoRooseveltPikeNF_D23` 1 m tile declares NAD83 / UTM 13N (the 1986 realization), not the
+  NAD83(2011) realization the point-cloud metadata declares. Asserting 6342 made every windowed read
+  of the delivered product raise. With no NADCON5 grids installed pyproj treats the two as
+  numerically identical — measured 0.000 m at Topaz Point — so nothing is resampled, but the boundary
+  assertion names what the service actually sends.
+- **The `lidar.py` row describes the point cloud and is unverified.** It comes from the acquisition
+  metadata, not from a LAZ header this project has read. Plan 2 reads one and settles it. This spec
+  was already wrong once about a CRS, in the row directly above.
 
 ### Four invariants, each earned by an observed failure
 
@@ -110,7 +125,17 @@ rather than returning an empty list it cannot vouch for.
 
 **3. Never trust a server-side spatial filter without verifying it filtered.**
 `mrdata.usgs.gov/mrds/mrds.json?bbox=…` **silently ignores the bbox** and served 697 MB of the entire
-national dataset. Every adapter that passes a bbox asserts the returned geometries fall inside it.
+national dataset. Every adapter that passes a bbox checks the response against it — but *containment*
+is the wrong check for line geometry, and the two adapters differ accordingly:
+
+- `roads.py` asserts only that **the filter was applied**, within a **1° overhang allowance**. The
+  query uses `esriSpatialRelIntersects`, so a road crossing the boundary is returned *in full* and its
+  far vertices are legitimately outside the box. Measured on a real 0.5° query: 967 of 24,980 vertices
+  outside, across 10 straddling features; largest overhang 0.021°. An ignored filter has a different
+  signature — a continental extent, not a road's length of overhang.
+- `usmin.py` uses **near-containment**, within a 0.01° allowance for the WGS84/NAD27 difference in how
+  the caller states the box and the service applies it. A point has no extent and cannot straddle a
+  boundary, so the stricter check is available there and is used.
 
 **4. Assert expected fields are present and non-null.** The USFS road service returned ten features
 with every `NAME` null, because its fields are **lowercase**. USMIN rejects `typeName=points`; it
@@ -338,18 +363,28 @@ spoil signature to exercise the discriminator.
 
 ### The desk-only sanity check, run first and cheaply
 
-Before any download or PDAL work, run the existing detector over the **six USMIN features on the
-Dakan Mountain and Devils Head quads** (5.4–7.3 km from the anchor), using the delivered 1 m DEM
-streamed over `/vsicurl`. No download, no point cloud, no ground reclassification.
+Before any download or PDAL work, run the existing detector over the **11 USMIN features on the
+Dakan Mountain and Devils Head quads** returned by the implemented search box (the nearest 5.4–7.3 km
+from the anchor), using the delivered 1 m DEM streamed over `/vsicurl`. No download, no point cloud,
+no ground reclassification.
 
-**What it can establish:** if the detector reports nothing at a mapped hundred-metre open-pit mine,
-something is broken, and we learn it before spending a day on toolchain and tiles.
+**What it can establish:** whether the pipeline runs end to end — network, CRS assertions, windowed
+`/vsicurl` reads, detector — against real data, before spending a day on toolchain and tiles. If
+*every* mapped feature comes back silent, something is broken, and that is worth knowing cheaply.
 
-**What it cannot establish:** anything positive. The features are the wrong size class, the delivered
-DEM uses the ground classification this project rejected, and USMIN positions are ±12–40 m. A hit here
-is not evidence the detector works — only the absence of a hit is evidence that it does not. This is
-exactly the asymmetry the parent spec states for the exit gate: *can demonstrate the detector is
-broken; cannot demonstrate it is good.*
+**What it cannot establish:** anything about recall, in either direction. **Neither a hit nor a miss
+at these features is informative on its own.** A hit is not evidence the detector works: the features
+are the wrong size class, the delivered DEM uses the ground classification this project rejected, and
+USMIN positions are ±12–40 m, so a candidate near a mapped point may be unrelated to it. A miss is
+not evidence the detector is broken either: `DetectConfig.max_diameter_m` is **30 m**, so a 100 m
+open-pit mine is rejected **by design**, and zero candidates at such a feature is correct behaviour.
+
+The signal is the **aggregate, not the row**. Most features hitting means nothing is obviously
+broken; *all* of them silent means something is; a few scattered `NO DETECTION` rows mean neither.
+A reader who sees a sheet of `NO DETECTION` rows against hundred-metre quarries must not read it as
+"stop" — it is what the committed thresholds are supposed to do. This is still weaker than the
+asymmetry the parent spec states for the exit gate (*can demonstrate the detector is broken; cannot
+demonstrate it is good*), because here even the negative direction only fires on a total blackout.
 
 This is roadmap **C2** (reconnaissance on the delivered DEM before re-processing point cloud for
 top-ranked ground) pulled earlier than its stated trigger, and used only where its known weakness is
@@ -481,12 +516,16 @@ the earlier ones had already invalidated.
 
 It decomposes along a natural seam — each piece ends at a point where something real can be looked at:
 
-**Plan 1 — `sources/` and the corridor.** The six adapters with their four invariants, corridor
-derivation from FSR 300, arithmetic tile selection, the download gate, and **the free sanity check**:
-run the existing detector over the six mapped features on the Dakan Mountain and Devils Head quads
-using the delivered 1 m DEM over `/vsicurl`. No PDAL, no download.
-*Ends with:* a decision about whether the detector sees a hundred-metre open-pit mine. It cannot prove
-the detector good, but it can prove it broken before any of the expensive work starts.
+**Plan 1 — `sources/` and the corridor.** Four of the adapters — `tnm`, `roads`, `usmin`, `dem` —
+plus `crs` and `http`, with their invariants; corridor derivation from FSR 300, arithmetic tile
+selection, the download gate, and **the free sanity check**: run the existing detector over the 11
+mapped features on the Dakan Mountain and Devils Head quads using the delivered 1 m DEM over
+`/vsicurl`. No PDAL, no download. `lidar.py` needs PDAL and belongs with Plan 2; `landstatus.py`
+attributes targets and belongs with Plan 3.
+*Ends with:* a decision about whether the pipeline runs end to end on real data. Per the sanity-check
+section above, individual hits and misses at these features are both uninformative — a 100 m open pit
+is outside `max_diameter_m` and is *supposed* to be rejected. Only a total blackout across every
+feature signals breakage, and that is what this catches before any of the expensive work starts.
 
 **Plan 2 — the DTM.** PDAL SMRF at 0.5 m, the five-configuration experiment, both noise-floor
 measurements, the per-cell noise raster, and **C13**.

@@ -1,0 +1,96 @@
+<?xml version='1.0' encoding="UTF-8" ?>
+<wfs:FeatureCollection
+   xmlns:ms="http://mapserver.gis.umn.edu/mapserver"
+   xmlns:wfs="http://www.opengis.net/wfs"
+   xmlns:gml="http://www.opengis.net/gml"
+   xmlns:ogc="http://www.opengis.net/ogc"
+   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+   xsi:schemaLocation="http://www.opengis.net/wfs http://schemas.opengis.net/wfs/1.0.0/WFS-basic.xsd 
+                       http://mapserver.gis.umn.edu/mapserver https://mrdata.usgs.gov/cgi-bin/mapserv?map=/mnt/mrt/map-files/usmin.map&amp;SERVICE=WFS&amp;VERSION=1.0.0&amp;REQUEST=DescribeFeatureType&amp;TYPENAME=points-high&amp;OUTPUTFORMAT=XMLSCHEMA">
+      <gml:boundedBy>
+      	<gml:Box srsName="EPSG:4267">
+      		<gml:coordinates>-105.245005,39.118881 -105.000284,39.395876</gml:coordinates>
+      	</gml:Box>
+      </gml:boundedBy>
+    <gml:featureMember>
+      <ms:points-high fid="points-high.96268">
+        <gml:boundedBy>
+        	<gml:Box srsName="EPSG:4267">
+        		<gml:coordinates>-105.205279,39.285057 -105.205279,39.285057</gml:coordinates>
+        	</gml:Box>
+        </gml:boundedBy>
+        <ms:geometry>
+        <gml:Point srsName="EPSG:4267">
+          <gml:coordinates>-105.205279,39.285057</gml:coordinates>
+        </gml:Point>
+        </ms:geometry>
+        <ms:state>CO</ms:state>
+        <ms:county>Douglas</ms:county>
+        <ms:ftr_type>Gravel/Borrow Pit - Undifferentiated</ms:ftr_type>
+        <ms:ftr_name></ms:ftr_name>
+        <ms:ftr_azimut>0</ms:ftr_azimut>
+        <ms:topo_name>Deckers</ms:topo_name>
+        <ms:topo_date>1984</ms:topo_date>
+        <ms:topo_scale>24000</ms:topo_scale>
+        <ms:compiledby>USGS</ms:compiledby>
+        <ms:remarks></ms:remarks>
+        <ms:gda_id>5348797</ms:gda_id>
+        <ms:scanid>232754</ms:scanid>
+        <ms:dir></ms:dir>
+      </ms:points-high>
+    </gml:featureMember>
+    <gml:featureMember>
+      <ms:points-high fid="points-high.96274">
+        <gml:boundedBy>
+        	<gml:Box srsName="EPSG:4267">
+        		<gml:coordinates>-105.013669,39.366330 -105.013669,39.366330</gml:coordinates>
+        	</gml:Box>
+        </gml:boundedBy>
+        <ms:geometry>
+        <gml:Point srsName="EPSG:4267">
+          <gml:coordinates>-105.013669,39.366330</gml:coordinates>
+        </gml:Point>
+        </ms:geometry>
+        <ms:state>CO</ms:state>
+        <ms:county>Douglas</ms:county>
+        <ms:ftr_type>Gravel/Borrow Pit - Undifferentiated</ms:ftr_type>
+        <ms:ftr_name></ms:ftr_name>
+        <ms:ftr_azimut>0</ms:ftr_azimut>
+        <ms:topo_name>Devils Head</ms:topo_name>
+        <ms:topo_date>1984</ms:topo_date>
+        <ms:topo_scale>24000</ms:topo_scale>
+        <ms:compiledby>USGS</ms:compiledby>
+        <ms:remarks></ms:remarks>
+        <ms:gda_id>5348925</ms:gda_id>
+        <ms:scanid>232814</ms:scanid>
+        <ms:dir></ms:dir>
+      </ms:points-high>
+    </gml:featureMember>
+    <gml:featureMember>
+      <ms:points-high fid="points-high.96275">
+        <gml:boundedBy>
+        	<gml:Box srsName="EPSG:4267">
+        		<gml:coordinates>-105.204837,39.285731 -105.204837,39.285731</gml:coordinates>
+        	</gml:Box>
+        </gml:boundedBy>
+        <ms:geometry>
+        <gml:Point srsName="EPSG:4267">
+          <gml:coordinates>-105.204837,39.285731</gml:coordinates>
+        </gml:Point>
+        </ms:geometry>
+        <ms:state>CO</ms:state>
+        <ms:county>Douglas</ms:county>
+        <ms:ftr_type>Gravel/Borrow Pit - Undifferentiated</ms:ftr_type>
+        <ms:ftr_name></ms:ftr_name>
+        <ms:ftr_azimut>0</ms:ftr_azimut>
+        <ms:topo_name>Deckers</ms:topo_name>
+        <ms:topo_date>1984</ms:topo_date>
+        <ms:topo_scale>24000</ms:topo_scale>
+        <ms:compiledby>USGS</ms:compiledby>
+        <ms:remarks></ms:remarks>
+        <ms:gda_id>5348797</ms:gda_id>
+        <ms:scanid>232754</ms:scanid>
+        <ms:dir></ms:dir>
+      </ms:points-high>
+    </gml:featureMember>
+    </wfs:FeatureCollection>
