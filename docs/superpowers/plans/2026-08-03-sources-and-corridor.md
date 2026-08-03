@@ -2801,10 +2801,13 @@ def main(argv=None):
             candidates = find_candidates(
                 window.values, window.cellsize, window.transform, config
             )
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001
             # A per-feature failure must not end the run: 11 identical notes made the
             # CRS bug's systematic nature obvious, where crashing on the first
-            # feature would have looked like one bad tile.
+            # feature would have looked like one bad tile. The noqa is required --
+            # BLE001 is in ruff 0.16.1's default rule set, so removing it fails
+            # `ruff check` even though this pyproject.toml selects no rules
+            # explicitly.
             candidates = []
             note = f"{type(exc).__name__}: {exc}"
 
