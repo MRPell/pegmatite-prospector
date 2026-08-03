@@ -705,7 +705,7 @@ than loudly."
 - Test: `tests/sources/test_roads.py`
 
 **Interfaces:**
-- Consumes: `sources.crs` (`WGS84`, `LIDAR_CRS`, `reproject`), `sources.http`
+- Consumes: `sources.crs` (`WGS84`, `LIDAR_CRS`, `assert_crs`, `reproject`), `sources.http`
   (`get_json`, `assert_within_bbox`).
 - Produces:
   - `ROAD_SERVICE_URL` (str), `ROAD_SOURCE_CRS = WGS84`
@@ -857,7 +857,7 @@ of carrying it forward.
 
 from dataclasses import dataclass
 
-from pegmatite_prospector.sources.crs import LIDAR_CRS, WGS84, reproject
+from pegmatite_prospector.sources.crs import LIDAR_CRS, WGS84, assert_crs, reproject
 from pegmatite_prospector.sources.http import assert_within_bbox, get_json
 
 ROAD_SERVICE_URL = (
@@ -873,6 +873,39 @@ _FIELDS = "name,id,surface_type,oper_maint_level,loc_error,gis_miles,route_statu
 
 class MissingFieldError(ValueError):
     """A response arrived but lacked a field the adapter depends on."""
+
+
+def _assert_response_crs(payload):
+    """Verify the service honoured the requested output CRS.
+
+    The query sends `outSR=4326`, but a request parameter is a request, not a
+    guarantee, and the response carries its own `spatialReference` -- so the
+    check is available for free. Skipping it is exactly the silent-CRS-mismatch
+    failure this project names as its top risk: coordinates arriving in an
+    unexpected frame get reprojected as though they were WGS84 and come out as
+    plausible-looking, confidently wrong metres that nothing downstream can
+    detect.
+
+    A response with no `spatialReference` raises rather than defaulting. The
+    field is present in every observed response, so its absence means the
+    service changed shape, and assuming a frame at that point is the one thing
+    this function exists to prevent.
+    """
+    spatial_reference = payload.get("spatialReference")
+    if not spatial_reference:
+        raise MissingFieldError(
+            "road service response has no 'spatialReference'; the output CRS cannot be "
+            "verified, and assuming one risks reprojecting from the wrong frame"
+        )
+    # ArcGIS reports both; `latestWkid` is the current authority code where they
+    # differ (e.g. 102100 against 3857 for Web Mercator).
+    wkid = spatial_reference.get("latestWkid") or spatial_reference.get("wkid")
+    if wkid is None:
+        raise MissingFieldError(
+            f"road service 'spatialReference' carries neither wkid nor latestWkid: "
+            f"{spatial_reference}"
+        )
+    assert_crs(f"EPSG:{wkid}", ROAD_SOURCE_CRS, "usfs roads")
 
 
 @dataclass(frozen=True)
@@ -898,6 +931,8 @@ def parse_roads(payload, *, bbox_wgs84=None):
     """
     if "error" in payload:
         raise MissingFieldError(f"road service error: {payload['error'].get('message')}")
+
+    _assert_response_crs(payload)
 
     features = payload.get("features")
     if features is None:
@@ -1319,6 +1354,31 @@ def test_a_total_present_but_items_missing_raises():
         parse_products({"total": 5})
 
 
+def test_a_product_extent_in_metres_rather_than_degrees_raises():
+    # TNM publishes no CRS field -- `extent` is the literal string "Varies" -- so
+    # an authority-code assertion is impossible here. The magnitude check is the
+    # strongest guarantee this API affords: projected easting lands in the
+    # hundreds of thousands, far outside the geographic range.
+    payload = {
+        "total": 1,
+        "items": [
+            {
+                "title": "projected by mistake",
+                "downloadURL": "https://example.invalid/a.laz",
+                "sizeInBytes": 1,
+                "boundingBox": {
+                    "minX": 486000.0,
+                    "minY": 4345000.0,
+                    "maxX": 487000.0,
+                    "maxY": 4346000.0,
+                },
+            }
+        ],
+    }
+    with pytest.raises(SourceUnavailable, match="geographic frame"):
+        parse_products(payload)
+
+
 def test_missing_cells_reports_grid_cells_no_product_covers():
     # The independent expectation that gives the empty-200 guard teeth: if
     # discovery returns fewer tiles than the 1 km grid predicts, the shortfall
@@ -1400,6 +1460,36 @@ class Product:
     bbox_wgs84: tuple[float, float, float, float]
 
 
+def _assert_geographic(bbox, title):
+    """Reject a product extent that is not plausibly in degrees.
+
+    Unlike the road service, TNM publishes **no CRS field to assert against**:
+    items carry a `boundingBox` and an `extent` whose value is the literal
+    string `"Varies"`, and the response has no `spatialReference` anywhere. So
+    the authority-code check that `roads.py` performs is simply unavailable
+    here, and the declared frame rests on API documentation rather than on
+    anything the payload states.
+
+    What can still be checked is the magnitude. A switch to projected
+    coordinates would put easting in the hundreds of thousands, far outside the
+    geographic range, so this catches the coarse version of the failure even
+    though it cannot catch a swap between two different geographic datums. A
+    weaker guarantee than an authority code, and the strongest this API affords
+    -- recorded so the difference is not mistaken for an oversight.
+    """
+    minx, miny, maxx, maxy = bbox
+    if not all(-180.0 <= v <= 180.0 for v in (minx, maxx)):
+        raise SourceUnavailable(
+            f"TNM item {title!r} reports longitude outside [-180, 180]: {bbox}. The extent "
+            "is not in the geographic frame this adapter assumes."
+        )
+    if not all(-90.0 <= v <= 90.0 for v in (miny, maxy)):
+        raise SourceUnavailable(
+            f"TNM item {title!r} reports latitude outside [-90, 90]: {bbox}. The extent "
+            "is not in the geographic frame this adapter assumes."
+        )
+
+
 def parse_products(payload):
     """Convert a TNM products response into `Product`s.
 
@@ -1431,9 +1521,11 @@ def parse_products(payload):
                 f"TNM item {item.get('title')!r} has no usable boundingBox; tile identity "
                 "comes from this field, so it cannot be defaulted"
             ) from exc
+        title = str(item.get("title") or "")
+        _assert_geographic(bbox, title)
         products.append(
             Product(
-                title=str(item.get("title") or ""),
+                title=title,
                 download_url=str(item.get("downloadURL") or ""),
                 size_bytes=int(item.get("sizeInBytes") or 0),
                 bbox_wgs84=bbox,
