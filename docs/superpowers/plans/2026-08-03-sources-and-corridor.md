@@ -2653,7 +2653,7 @@ from pegmatite_prospector.detect.candidates import find_candidates
 from pegmatite_prospector.detect.config import DetectConfig
 from pegmatite_prospector.sources.crs import LIDAR_CRS, WGS84, reproject
 from pegmatite_prospector.sources.dem import window_around
-from pegmatite_prospector.sources.tnm import DEM_1M_DATASET, fetch_products
+from pegmatite_prospector.sources.tnm import DEM_1M_DATASET, LIDAR_PROJECT, fetch_products
 from pegmatite_prospector.sources.usmin import fetch_usmin
 
 # The Dakan Mountain and Devils Head quads, where the nearest mapped features to
@@ -2722,8 +2722,15 @@ def main(argv=None):
     features = fetch_usmin(SEARCH_BBOX_WGS84)
     print(f"  {len(features)} features", file=sys.stderr)
 
-    print("Discovering 1 m DEM tiles...", file=sys.stderr)
-    products = fetch_products(DEM_1M_DATASET, SEARCH_BBOX_WGS84)
+    # Filtered to the one acquisition, for the same reason the corridor gate is:
+    # this query returns four overlapping acquisitions (measured: 3 D23, 3 from
+    # 2016, 1 from CO_EasternColorado_2018_A18, 1 from CO_DRCOG_2020_B20), and the
+    # parent spec names every predecessor as materially weaker and unused except
+    # as a change-detection reference. Without the filter, `covering[0]` below
+    # could hand the detector a 2016 raster and the whole check would be measuring
+    # the wrong data while looking like it worked.
+    print(f"Discovering 1 m DEM tiles for {LIDAR_PROJECT}...", file=sys.stderr)
+    products = fetch_products(DEM_1M_DATASET, SEARCH_BBOX_WGS84, project=LIDAR_PROJECT)
     print(f"  {len(products)} DEM tiles", file=sys.stderr)
 
     config = DetectConfig()
