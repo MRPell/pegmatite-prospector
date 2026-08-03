@@ -60,10 +60,14 @@ planned yet — the spec gates them on this plan's result.
 
 | File | Responsibility |
 | --- | --- |
+| `__init__.py` | Empty. Present only so the pure helpers in these scripts are importable by tests. |
 | `derive_corridor.py` | Anchor → FSR 300 → buffer → tile grid → **print the bill and stop**. |
 | `sanity_check_mapped_features.py` | Stream 1 m DEM windows at USMIN features, run the detector, report. |
 
-**Tests** mirror the package layout: `tests/sources/`, `tests/aoi/`, and
+`scripts/` is deliberately excluded from `[tool.setuptools.packages.find].include`, so it is never
+installed with the package. Its pure helpers are tested from `tests/scripts/`.
+
+**Tests** mirror the package layout: `tests/sources/`, `tests/aoi/`, `tests/scripts/`, and
 `tests/sources/fixtures/` for recorded responses.
 
 ---
@@ -1192,8 +1196,9 @@ latitude scale factor at every step."
 - Test: `tests/sources/test_tnm.py`
 
 **Interfaces:**
-- Consumes: `sources.http` (`get_json`, `SourceUnavailable`), `sources.crs` (`WGS84`),
-  `aoi.tilegrid` (`tile_cells`, `cell_bounds`).
+- Consumes: `sources.http` (`get_json`, `SourceUnavailable`), `sources.crs` (`WGS84`, `LIDAR_CRS`,
+  `reproject`), `aoi.tilegrid` (`tile_cells`, `cell_bounds`). Note the direction of that last
+  dependency: `sources/` may import from pure `aoi/`, never the reverse, so no cycle is possible.
 - Produces:
   - `TNM_URL`, `TNM_SOURCE_CRS = WGS84`, `LPC_DATASET`, `DEM_1M_DATASET`
   - `@dataclass(frozen=True) class Product` with `title: str`, `download_url: str`,
@@ -2001,9 +2006,10 @@ detector."
 ### Task 9: The corridor derivation script and the download gate
 
 **Files:**
-- Create: `scripts/derive_corridor.py`
+- Create: `scripts/__init__.py`, `scripts/derive_corridor.py`
+- Create: `tests/scripts/__init__.py`
 - Modify: `.gitignore` (add `data/` if absent)
-- Test: `tests/aoi/test_download_gate.py`
+- Test: `tests/scripts/test_download_gate.py`
 
 **Interfaces:**
 - Consumes: `sources.roads.fetch_roads`, `sources.tnm.fetch_products`/`missing_cells`,
@@ -2015,7 +2021,7 @@ detector."
 
 - [ ] **Step 1: Write the failing test**
 
-Create `tests/aoi/test_download_gate.py`:
+Create `tests/scripts/test_download_gate.py`:
 
 ```python
 import pytest
@@ -2078,15 +2084,29 @@ def test_an_empty_product_list_does_not_report_a_zero_byte_download_as_fine():
 - [ ] **Step 2: Run the test to verify it fails**
 
 ```bash
-.venv/bin/python -m pytest tests/aoi/test_download_gate.py -v
+.venv/bin/python -m pytest tests/scripts/test_download_gate.py -v
 ```
 
 Expected: `ModuleNotFoundError: No module named 'scripts'`.
 
 - [ ] **Step 3: Write the implementation**
 
-Create `scripts/__init__.py` as an empty file (so the tests can import it), then
-`scripts/derive_corridor.py`:
+Create `scripts/__init__.py` and `tests/scripts/__init__.py` as empty files, then
+`scripts/derive_corridor.py`.
+
+The two `__init__.py` files are load-bearing for the import in the test above. `tests/` and
+`tests/aoi/` already carry one, so pytest uses prepend import mode and inserts the first parent
+directory *without* an `__init__.py` — the repository root — onto `sys.path`. That is what makes
+`import scripts` resolve. `scripts` is deliberately not in
+`[tool.setuptools.packages.find].include`, so it is never installed as part of the package; it is
+importable in the test session only.
+
+```bash
+mkdir -p scripts tests/scripts
+touch scripts/__init__.py tests/scripts/__init__.py
+```
+
+Then `scripts/derive_corridor.py`:
 
 ```python
 """Derive the Topaz Point corridor and report the download bill. Downloads nothing.
@@ -2212,7 +2232,7 @@ if __name__ == "__main__":
 - [ ] **Step 4: Run the test to verify it passes**
 
 ```bash
-.venv/bin/python -m pytest tests/aoi/test_download_gate.py -v
+.venv/bin/python -m pytest tests/scripts/test_download_gate.py -v
 ```
 
 Expected: 6 passed.
@@ -2240,8 +2260,8 @@ failure. If TNM raises `SourceUnavailable`, that is the guard working; retry lat
 - [ ] **Step 7: Lint and commit**
 
 ```bash
-.venv/bin/ruff format scripts tests/aoi && .venv/bin/ruff check scripts tests/aoi
-git add scripts/__init__.py scripts/derive_corridor.py tests/aoi/test_download_gate.py .gitignore
+.venv/bin/ruff format scripts tests/scripts && .venv/bin/ruff check scripts tests/scripts
+git add scripts/__init__.py scripts/derive_corridor.py tests/scripts/__init__.py tests/scripts/test_download_gate.py .gitignore
 git commit -m "feat(scripts): derive the Topaz Point corridor and gate the download
 
 Resolves FSR 300, trims to the along-road limit, buffers, and reports
@@ -2262,7 +2282,7 @@ The gate on Plan 2. Runs the existing detector against mapped features on a stre
 
 **Files:**
 - Create: `scripts/sanity_check_mapped_features.py`
-- Test: `tests/aoi/test_sanity_report.py`
+- Test: `tests/scripts/test_sanity_report.py`
 
 **Interfaces:**
 - Consumes: `sources.usmin.fetch_usmin`, `sources.tnm.fetch_products`, `sources.dem.window_around`,
@@ -2281,7 +2301,7 @@ its own output**, so a later reader cannot mistake it for validation.
 
 - [ ] **Step 1: Write the failing test**
 
-Create `tests/aoi/test_sanity_report.py`:
+Create `tests/scripts/test_sanity_report.py`:
 
 ```python
 from pegmatite_prospector.detect.candidates import Candidate
@@ -2373,7 +2393,7 @@ def test_an_empty_row_list_reports_that_no_features_were_testable():
 - [ ] **Step 2: Run the test to verify it fails**
 
 ```bash
-.venv/bin/python -m pytest tests/aoi/test_sanity_report.py -v
+.venv/bin/python -m pytest tests/scripts/test_sanity_report.py -v
 ```
 
 Expected: `ModuleNotFoundError: No module named 'scripts.sanity_check_mapped_features'`.
@@ -2540,7 +2560,7 @@ if __name__ == "__main__":
 - [ ] **Step 4: Run the test to verify it passes**
 
 ```bash
-.venv/bin/python -m pytest tests/aoi/test_sanity_report.py -v
+.venv/bin/python -m pytest tests/scripts/test_sanity_report.py -v
 ```
 
 Expected: 6 passed.
@@ -2573,8 +2593,8 @@ test fails, stop — this plan must not touch `terrain/` or `detect/`.
 - [ ] **Step 7: Lint and commit**
 
 ```bash
-.venv/bin/ruff format scripts tests/aoi && .venv/bin/ruff check scripts tests/aoi
-git add scripts/sanity_check_mapped_features.py tests/aoi/test_sanity_report.py
+.venv/bin/ruff format scripts tests/scripts && .venv/bin/ruff check scripts tests/scripts
+git add scripts/sanity_check_mapped_features.py tests/scripts/test_sanity_report.py
 git commit -m "feat(scripts): add the desk-only detector sanity check
 
 Streams small windows of the delivered 1 m DEM at each mapped USMIN
