@@ -217,6 +217,18 @@ WGS84 = "EPSG:4326"
 # NAD27. USMIN's WFS still publishes this; the offset from NAD83 in Colorado is
 # tens of metres, against a target 2 m across.
 NAD27 = "EPSG:4267"
+# What USGS actually delivers for the derived 1 m DEM: NAD83 / UTM 13N, the 1986
+# realization -- NOT the NAD83(2011) realization the point-cloud metadata
+# declares. Verified by reading tile headers: every CO_ArapahoRooseveltPikeNF_D23
+# 1 m tile reports EPSG:26913.
+#
+# With no NADCON5 grids installed, pyproj treats the two realizations as
+# numerically identical -- measured 0.000 m offset at Topaz Point -- so no
+# resampling is required and none is performed. This constant exists so the
+# boundary assertion can name the value the service really sends, rather than
+# being relaxed to accept whatever arrives. The distinction matters: the guard
+# should keep failing on an unexpected CRS, and 26913 is not unexpected.
+DELIVERED_DEM_CRS = "EPSG:26913"
 
 
 class CrsMismatch(ValueError):
@@ -1482,7 +1494,7 @@ alone.
 from dataclasses import dataclass
 
 from pegmatite_prospector.aoi.tilegrid import cell_bounds, tile_cells
-from pegmatite_prospector.sources.crs import LIDAR_CRS, WGS84, reproject
+from pegmatite_prospector.sources.crs import DELIVERED_DEM_CRS, LIDAR_CRS, WGS84, reproject
 from pegmatite_prospector.sources.http import SourceUnavailable, get_json
 
 TNM_URL = "https://tnmaccess.nationalmap.gov/api/v1/products"
@@ -2178,8 +2190,15 @@ def read_window(url, bbox_utm, *, expected_crs=LIDAR_CRS):
         )
 
 
-def window_around(url, easting, northing, half_width_m):
-    """Read a square window of side `2 * half_width_m` centred on a point."""
+def window_around(url, easting, northing, half_width_m, *, expected_crs=LIDAR_CRS):
+    """Read a square window of side `2 * half_width_m` centred on a point.
+
+    `expected_crs` is threaded through rather than fixed, because the delivered
+    1 m DEM declares `DELIVERED_DEM_CRS` while rasters this project derives from
+    the point cloud declare `LIDAR_CRS`. The assertion must name whichever is
+    genuinely expected at the call site; defaulting it away would turn a real
+    guard into a rubber stamp.
+    """
     return read_window(
         url,
         (
@@ -2188,6 +2207,7 @@ def window_around(url, easting, northing, half_width_m):
             easting + half_width_m,
             northing + half_width_m,
         ),
+        expected_crs=expected_crs,
     )
 ```
 
@@ -2754,8 +2774,17 @@ def main(argv=None):
 
         note = ""
         try:
+            # DELIVERED_DEM_CRS, not LIDAR_CRS: the delivered 1 m DEM declares
+            # EPSG:26913 while the point-cloud metadata declares EPSG:6342. The
+            # two realizations are numerically identical under the installed
+            # pyproj, so nothing shifts -- but the assertion must name what the
+            # service actually sends or it stops being a guard.
             window = window_around(
-                covering[0].download_url, feature.easting, feature.northing, args.half_width
+                covering[0].download_url,
+                feature.easting,
+                feature.northing,
+                args.half_width,
+                expected_crs=DELIVERED_DEM_CRS,
             )
             # ground_return_counts is None: there is no point cloud here, so
             # every candidate's coverage_confidence comes back None. That is
