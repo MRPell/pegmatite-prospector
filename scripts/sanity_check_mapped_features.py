@@ -67,6 +67,15 @@ def format_sanity_report(rows):
         "  plus-or-minus 12-40 m from 1:24,000 digitising. Treat a hit as",
         "  'nothing is obviously broken', never as validation.",
         "",
+        "  A MISS proves as little as a hit, for the same reason. max_diameter_m",
+        "  is 30 m, so a 100 m open pit is rejected BY DESIGN: zero candidates at",
+        "  such a feature is correct behaviour, not a defect. The signal is the",
+        "  aggregate, not the row -- most features hitting means nothing is",
+        "  obviously broken; ALL of them silent would mean something is; a few",
+        "  scattered NO DETECTION rows mean neither. Check `nearest` against the",
+        "  plus-or-minus 12-40 m above before treating any single hit as related",
+        "  to its feature at all.",
+        "",
         f"  {silent} of {len(rows)} features produced no candidates at all.",
         "",
         f"  {'type':22s} {'quad':16s} {'cands':>6s} {'nearest':>9s}",
@@ -148,7 +157,10 @@ def main(argv=None):
             # every candidate's coverage_confidence comes back None. That is
             # correct rather than missing -- confidence needs returns to count.
             candidates = find_candidates(window.values, window.cellsize, window.transform, config)
-        except Exception as exc:  # noqa: BLE001 - a per-feature failure must not end the run
+        except Exception as exc:  # noqa: BLE001
+            # A per-feature failure must not end the run: 11 identical notes made the
+            # CRS bug's systematic nature obvious, where crashing on the first
+            # feature would have looked like one bad tile.
             candidates = []
             note = f"{type(exc).__name__}: {exc}"
 
