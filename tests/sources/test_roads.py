@@ -3,6 +3,7 @@ from pathlib import Path
 
 import pytest
 
+from pegmatite_prospector.sources.crs import CrsMismatch
 from pegmatite_prospector.sources.roads import (
     ROAD_SOURCE_CRS,
     MissingFieldError,
@@ -66,3 +67,30 @@ def test_paths_are_hashable_so_a_segment_can_be_used_as_a_dict_key():
     # cannot be hashed, which only surfaces at the call site that needs a set.
     segments = parse_roads(_payload())
     assert len({segments[0], segments[0]}) == 1
+
+
+def test_a_response_in_an_unexpected_crs_raises_rather_than_being_reprojected():
+    # The top risk this project is built against. outSR=4326 is a request, not a
+    # guarantee: if a proxy or service change returned Web Mercator, reprojecting
+    # it as though it were WGS84 yields plausible-looking, confidently wrong
+    # metres that nothing downstream can detect.
+    payload = _payload()
+    payload["spatialReference"] = {"wkid": 102100, "latestWkid": 3857}
+    with pytest.raises(CrsMismatch, match="usfs roads"):
+        parse_roads(payload)
+
+
+def test_a_response_with_no_spatial_reference_raises():
+    payload = _payload()
+    del payload["spatialReference"]
+    with pytest.raises(MissingFieldError, match="spatialReference"):
+        parse_roads(payload)
+
+
+def test_latest_wkid_is_preferred_over_the_legacy_wkid():
+    # ArcGIS reports both. For 4326 they agree, so pin the preference with a case
+    # where they disagree -- otherwise the choice is untested either way.
+    payload = _payload()
+    payload["spatialReference"] = {"wkid": 4326, "latestWkid": 3857}
+    with pytest.raises(CrsMismatch, match="3857"):
+        parse_roads(payload)

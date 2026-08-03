@@ -12,7 +12,7 @@ of carrying it forward.
 
 from dataclasses import dataclass
 
-from pegmatite_prospector.sources.crs import LIDAR_CRS, WGS84, reproject
+from pegmatite_prospector.sources.crs import LIDAR_CRS, WGS84, assert_crs, reproject
 from pegmatite_prospector.sources.http import assert_within_bbox, get_json
 
 ROAD_SERVICE_URL = (
@@ -28,6 +28,39 @@ _FIELDS = "name,id,surface_type,oper_maint_level,loc_error,gis_miles,route_statu
 
 class MissingFieldError(ValueError):
     """A response arrived but lacked a field the adapter depends on."""
+
+
+def _assert_response_crs(payload):
+    """Verify the service honoured the requested output CRS.
+
+    The query sends `outSR=4326`, but a request parameter is a request, not a
+    guarantee, and the response carries its own `spatialReference` -- so the
+    check is available for free. Skipping it is exactly the silent-CRS-mismatch
+    failure this project names as its top risk: coordinates arriving in an
+    unexpected frame get reprojected as though they were WGS84 and come out as
+    plausible-looking, confidently wrong metres that nothing downstream can
+    detect.
+
+    A response with no `spatialReference` raises rather than defaulting. The
+    field is present in every observed response, so its absence means the
+    service changed shape, and assuming a frame at that point is the one thing
+    this function exists to prevent.
+    """
+    spatial_reference = payload.get("spatialReference")
+    if not spatial_reference:
+        raise MissingFieldError(
+            "road service response has no 'spatialReference'; the output CRS cannot be "
+            "verified, and assuming one risks reprojecting from the wrong frame"
+        )
+    # ArcGIS reports both; `latestWkid` is the current authority code where they
+    # differ (e.g. 102100 against 3857 for Web Mercator).
+    wkid = spatial_reference.get("latestWkid") or spatial_reference.get("wkid")
+    if wkid is None:
+        raise MissingFieldError(
+            f"road service 'spatialReference' carries neither wkid nor latestWkid: "
+            f"{spatial_reference}"
+        )
+    assert_crs(f"EPSG:{wkid}", ROAD_SOURCE_CRS, "usfs roads")
 
 
 @dataclass(frozen=True)
@@ -53,6 +86,8 @@ def parse_roads(payload, *, bbox_wgs84=None):
     """
     if "error" in payload:
         raise MissingFieldError(f"road service error: {payload['error'].get('message')}")
+
+    _assert_response_crs(payload)
 
     features = payload.get("features")
     if features is None:
