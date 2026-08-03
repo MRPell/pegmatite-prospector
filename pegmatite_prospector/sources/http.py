@@ -32,22 +32,44 @@ class SuspiciousResponse(RuntimeError):
 _RETRY_STATUS = frozenset({429, 500, 502, 503, 504})
 
 
+def classify_status(status_code):
+    """Return `"ok"`, `"retry"`, or `"fatal"` for an HTTP status code.
+
+    Extracted as a pure function because it is the load-bearing decision in
+    `_get`, and the only part of it testable without mocking the boundary. An
+    earlier revision folded it into `_get` and called `raise_for_status()`
+    inside the same `try` that catches `RequestException`; since `HTTPError`
+    subclasses `RequestException`, every 404 was swallowed and retried through
+    the full backoff before being reported. Keeping the decision separate makes
+    that class of mistake visible.
+    """
+    if status_code in _RETRY_STATUS:
+        return "retry"
+    if 200 <= status_code < 400:
+        return "ok"
+    return "fatal"
+
+
 def _get(url, params, timeout, attempts, what):
     last = None
     for attempt in range(attempts):
         try:
             response = requests.get(url, params=params, timeout=timeout)
-            if response.status_code in _RETRY_STATUS:
-                last = f"HTTP {response.status_code}"
-            else:
-                response.raise_for_status()
-                return response
         except requests.RequestException as exc:
             last = str(exc)
+        else:
+            verdict = classify_status(response.status_code)
+            if verdict == "ok":
+                return response
+            if verdict == "fatal":
+                raise SourceUnavailable(
+                    f"{what}: HTTP {response.status_code} {response.reason}, not retryable"
+                )
+            last = f"HTTP {response.status_code} {response.reason}"
         if attempt < attempts - 1:
             # Exponential backoff. These are public services with no SLA and
-            # observed rate limiting; hammering them is how a transient outage
-            # becomes a persistent one.
+            # observed rate limiting; hammering them turns a transient outage
+            # into a persistent one.
             time.sleep(2**attempt)
     raise SourceUnavailable(f"{what}: {attempts} attempts failed, last was {last}")
 
