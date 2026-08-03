@@ -124,11 +124,22 @@ def parse_products(payload):
             ) from exc
         title = str(item.get("title") or "")
         _assert_geographic(bbox, title)
+        try:
+            size_bytes = int(item["sizeInBytes"])
+        except (KeyError, TypeError, ValueError) as exc:
+            # No zero default here specifically. The size is the whole content of
+            # the human approval gate that stands between this project and an
+            # accidental terabyte, so a missing size understates the bill and
+            # invites approval of a download nobody has seen the cost of.
+            raise MissingFieldError(
+                f"TNM item {title!r} has no usable sizeInBytes; the download bill is what "
+                "the approval gate exists to show, so it cannot be defaulted to zero"
+            ) from exc
         products.append(
             Product(
                 title=title,
                 download_url=str(item.get("downloadURL") or ""),
-                size_bytes=int(item.get("sizeInBytes") or 0),
+                size_bytes=size_bytes,
                 bbox_wgs84=bbox,
             )
         )

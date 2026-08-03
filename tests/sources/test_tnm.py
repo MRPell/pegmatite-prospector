@@ -57,6 +57,50 @@ def test_a_total_present_but_items_missing_raises():
         parse_products({"total": 5})
 
 
+def _item(**overrides):
+    item = {
+        "title": "USGS 1 Meter 13 x48y435 CO_ArapahoRooseveltPikeNF_D23",
+        "downloadURL": "https://example.invalid/a.tif",
+        "sizeInBytes": 128_000_000,
+        "boundingBox": {"minX": -105.16, "minY": 39.25, "maxX": -105.15, "maxY": 39.26},
+    }
+    item.update(overrides)
+    return {"total": 1, "items": [item]}
+
+
+def test_an_item_with_no_bounding_box_raises_naming_the_tile():
+    # A silent default here is worse than it looks: (0, 0, 0, 0) passes the
+    # geographic magnitude check, because zero is in range for both longitude and
+    # latitude. So the tile would be placed in the Gulf of Guinea and reported as
+    # covering nothing, with no error anywhere.
+    payload = _item()
+    del payload["items"][0]["boundingBox"]
+    with pytest.raises(MissingFieldError, match="CO_ArapahoRooseveltPikeNF_D23"):
+        parse_products(payload)
+
+
+def test_an_item_whose_bounding_box_values_are_not_numeric_raises():
+    payload = _item(boundingBox={"minX": "west", "minY": "south", "maxX": "east", "maxY": "north"})
+    with pytest.raises(MissingFieldError, match="boundingBox"):
+        parse_products(payload)
+
+
+def test_an_item_with_no_size_raises_rather_than_billing_zero_bytes():
+    # The size is the entire content of the human approval gate. Defaulting it to
+    # zero understates the download bill, which is the one number a reviewer is
+    # being asked to approve.
+    payload = _item()
+    del payload["items"][0]["sizeInBytes"]
+    with pytest.raises(MissingFieldError, match="sizeInBytes"):
+        parse_products(payload)
+
+
+def test_an_item_whose_size_is_not_numeric_raises():
+    payload = _item(sizeInBytes="unknown")
+    with pytest.raises(MissingFieldError, match="sizeInBytes"):
+        parse_products(payload)
+
+
 def test_a_product_extent_in_metres_rather_than_degrees_raises():
     # TNM publishes no CRS field -- `extent` is the literal string "Varies" -- so
     # an authority-code assertion is impossible here. The magnitude check is the
