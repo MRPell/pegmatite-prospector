@@ -5,10 +5,12 @@ import pytest
 
 from pegmatite_prospector.sources.http import SourceUnavailable
 from pegmatite_prospector.sources.tnm import (
+    LIDAR_PROJECT,
     TNM_SOURCE_CRS,
     Product,
     missing_cells,
     parse_products,
+    products_for_project,
 )
 
 FIXTURES = Path(__file__).parent / "fixtures"
@@ -102,3 +104,34 @@ def test_missing_cells_is_empty_when_every_cell_is_covered():
         bbox_wgs84=(-106.0, 39.0, -104.0, 40.0),
     )
     assert missing_cells([covering], (486_000.0, 4_345_000.0, 487_000.0, 4_346_000.0)) == []
+
+
+def test_only_the_named_acquisition_is_kept():
+    # TNM filters by product type, not project, so a corridor query returns every
+    # overlapping acquisition. Measured on the real corridor: 18 D23 tiles plus 18
+    # tiles of a 2016 acquisition the parent spec rejects as materially weaker.
+    wanted = Product(
+        title="USGS Lidar Point Cloud CO_ArapahoRooseveltPikeNF_D23 48904342",
+        download_url="https://example.invalid/a.laz",
+        size_bytes=128_000_000,
+        bbox_wgs84=(-105.16, 39.25, -105.15, 39.26),
+    )
+    unwanted = Product(
+        title="USGS Lidar Point Cloud CO_Central_and_WesternCO_2016_A16 48904342",
+        download_url="https://example.invalid/b.laz",
+        size_bytes=66_000_000,
+        bbox_wgs84=(-105.16, 39.25, -105.15, 39.26),
+    )
+    kept = products_for_project([wanted, unwanted], LIDAR_PROJECT)
+    assert kept == [wanted]
+
+
+def test_the_committed_project_is_the_ql1_acquisition_the_design_requires():
+    # Changing this is a design decision, not a tuning tweak: the whole
+    # calibration-transfer argument rests on a single acquisition.
+    assert LIDAR_PROJECT == "CO_ArapahoRooseveltPikeNF_D23"
+
+
+def test_an_empty_project_filter_is_rejected_rather_than_keeping_everything():
+    with pytest.raises(ValueError, match="non-empty"):
+        products_for_project([], "")

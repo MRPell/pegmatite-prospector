@@ -18,7 +18,12 @@ from pegmatite_prospector.aoi.corridor import corridor_bbox
 from pegmatite_prospector.aoi.tilegrid import tile_cells
 from pegmatite_prospector.sources.crs import LIDAR_CRS, WGS84, reproject
 from pegmatite_prospector.sources.roads import fetch_roads
-from pegmatite_prospector.sources.tnm import LPC_DATASET, fetch_products, missing_cells
+from pegmatite_prospector.sources.tnm import (
+    LIDAR_PROJECT,
+    LPC_DATASET,
+    fetch_products,
+    missing_cells,
+)
 
 # Topaz Point Picnic Area, a.k.a. Virgins Bath Picnic Ground: 8,809 ft, on the
 # Devils Head 7.5' quad. The one human-supplied input in the whole derivation,
@@ -111,8 +116,8 @@ def main(argv=None):
     xs, ys = reproject([bbox_utm[0], bbox_utm[2]], [bbox_utm[1], bbox_utm[3]], LIDAR_CRS, WGS84)
     bbox_wgs84 = (xs[0], ys[0], xs[1], ys[1])
 
-    print("Discovering lidar tiles...", file=sys.stderr)
-    products = fetch_products(LPC_DATASET, bbox_wgs84)
+    print(f"Discovering lidar tiles for {LIDAR_PROJECT}...", file=sys.stderr)
+    products = fetch_products(LPC_DATASET, bbox_wgs84, project=LIDAR_PROJECT)
     print(format_download_bill(products, missing_cells(products, bbox_utm)))
     return 0
 
