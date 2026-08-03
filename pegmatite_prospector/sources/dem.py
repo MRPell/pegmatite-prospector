@@ -48,10 +48,19 @@ def vsicurl_url(https_url):
 def read_window(url, bbox_utm, *, expected_crs=LIDAR_CRS):
     """Read the `bbox_utm` extent of a raster as a `DemWindow`.
 
-    `bbox_utm` is `(minx, miny, maxx, maxy)` in `expected_crs`. The raster's own
-    CRS is asserted rather than reprojected: resampling a DEM to fix a datum
-    mismatch would smooth exactly the 0.3 m microtopography this project hunts,
-    so a mismatch is an error to report, not one to paper over.
+    `bbox_utm` is `(minx, miny, maxx, maxy)` in the raster's own CRS. Nothing
+    here reprojects the box, so `expected_crs` names what the raster must
+    declare and is not a statement about the coordinates passed in: callers
+    supplying `LIDAR_CRS` (EPSG:6342) coordinates against a raster declaring
+    `DELIVERED_DEM_CRS` (EPSG:26913) are correct only because the two NAD83
+    realizations come out numerically identical under the installed pyproj,
+    which `test_the_two_nad83_realizations_agree_numerically_under_this_pyproj`
+    pins. That is not licence to pass coordinates in an arbitrary frame: any
+    other pairing silently reads the wrong ground.
+
+    The raster's own CRS is asserted rather than reprojected: resampling a DEM
+    to fix a datum mismatch would smooth exactly the 0.3 m microtopography this
+    project hunts, so a mismatch is an error to report, not one to paper over.
     """
     with rasterio.open(vsicurl_url(url)) as src:
         assert_crs(str(src.crs), expected_crs, f"DEM {url}")
