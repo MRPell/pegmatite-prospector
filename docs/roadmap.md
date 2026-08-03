@@ -109,6 +109,27 @@ stitch.
 
 **Priority: high.** Must be settled in the phase (b) tiling design, before any tiled run.
 
+### G6. The phase (a) exit gate remains unargued — the desk check could not test recall
+
+The desk sanity check ran the detector against mapped USMIN features on the delivered 1 m DEM and
+established something real: the pipeline works end to end — discovery, CRS assertion, windowed
+`/vsicurl` read, detection — on live data. It established **nothing about recall**, and could not
+have.
+
+The reason is a size-class mismatch, not a bug. `DetectConfig` accepts 1–30 m features; every mapped
+feature within reach of the anchor is an open pit or a quarry, 100 m and up. Those are rejected **by
+design**, so both outcomes are uninformative: a miss is correct behaviour, and a hit is a candidate
+that happens to lie near a ±12–40 m point. The gate the parent spec sets — *does the detector recover
+most known workings at Devil's Head* — is untouched by this.
+
+What would move it is mapped features **inside** the detector's window. USMIN types 9 features as
+"Prospect Pit" in the whole 55 × 44 km search box, and none within 5 km of the anchor. That is the
+cheapest available step toward a recall figure, and it is still a thin one — which is exactly why the
+spec puts the real evidence in the field transects rather than in any database.
+
+**Priority: high**, and it blocks the phase (a) exit gate rather than any code. Related to M3
+(ground-truth expansion), which is the general form of the same problem.
+
 ---
 
 ## Concessions
@@ -128,6 +149,9 @@ stitch.
 | C11 | No county parcel data. USFS SurfaceOwnership covers inholdings inside the proclamation boundary; ground outside it classifies `unknown` | County parcel integration across the batholith — Douglas, Teller, El Paso, Park, Jefferson, Fremont | When `unknown` targets start appearing near the top of the ranked list. Six-plus county portals with differing formats and licence terms is real work, and most of the AOI is inside the forest |
 | C12 | Mining claims applied at quarter-section resolution (~160 acres) as a flag, never a mask | Actual claim footprints derived from GLO and mineral survey plats — which is already open research task 3, so the two reinforce each other | When a claimed quarter section blocks a target you actually want to visit |
 | C13 | `find_spoil` recomputes a full-tile `local_relief` per candidate, so a tile with N candidates runs N identical Gaussians. Measured on a 2000x2000 tile (1 km² at 0.5 m) with 81 candidates: `find_depressions` 0.85 s against `find_spoil` 9.75 s — 92% of the two — at 0.12 s per call. Across ~3,000 tiles at that density, ~8.8 h of detect compute, of which ~8.0 h is this. Real terrain will exceed 81 candidates/km² | Compute the LRM once per tile and pass it in. No result changes — the recomputed array is identical on every call. Chosen against at the time because it changes `find_spoil`'s signature and the self-contained function is easier to test | **Before any batholith-wide run.** A blocker at that point, not a tuning item; at Devil's Head scale the bill is a few seconds |
+| C14 | Tile identity comes from the TNM discovery service, never from a synthesised filename. The delivered LPC filename encoding was never verified: tile `48604345` is 8 digits where easting 486 km plus northing 4345 km concatenates to 7, so the mapping is not the obvious one and guessing it would produce URLs that 404 — or worse, resolve to the wrong tile | Verify the encoding against real delivered filenames and derive URLs arithmetically, as the tile *grid* already is. That removes the dependency on a discovery API observed returning empty HTTP 200 for a bbox that had answered twenty minutes earlier | If TNM outages start blocking work. The empty-200 guard turns an outage into a loud failure rather than a silent one, so the current cost is lost time, not wrong answers |
+| C15 | `roads.py` verifies only that the bbox filter **was applied**, within a 1° overhang allowance — not that the returned geometry is contained. An `esriSpatialRelIntersects` query returns a boundary-straddling road in full, so containment fires on correct data: measured 967 of 24,980 vertices outside a real 0.5° query, across 10 straddling features | A per-feature geometry intersection test: assert each returned feature actually intersects the requested box, rather than bounding the whole response. Catches a shifted region, which the extent check cannot | If any service is suspected of returning a *shifted* region rather than an unfiltered one. The current check is sized against the unfiltered-national failure (~85 km against a continental span) and is blind to a small systematic offset |
+| C16 | The delivered 1 m DEM declares **EPSG:26913** while the point cloud declares **EPSG:6342**, and the two are treated as interchangeable. Accepted because the installed pyproj has no NADCON5 grids, so it computes the NAD83(1986)→NAD83(2011) shift as exactly zero — measured 0.000 m at Topaz Point, and pinned by `test_the_two_nad83_realizations_agree_numerically_under_this_pyproj` | Install the NADCON5 grids and convert between the realizations explicitly, so the difference is applied rather than assumed absent | The pinning test failing — which is what a grid install or a pyproj upgrade would do — or any need for sub-metre *absolute* accuracy. Relative accuracy within one frame is unaffected, which is why detection is safe today |
 
 ---
 
