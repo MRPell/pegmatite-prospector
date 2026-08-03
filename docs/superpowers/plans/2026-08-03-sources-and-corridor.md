@@ -1491,6 +1491,22 @@ TNM_SOURCE_CRS = WGS84
 LPC_DATASET = "Lidar Point Cloud (LPC)"
 DEM_1M_DATASET = "Digital Elevation Model (DEM) 1 meter"
 
+# The single acquisition this project uses: QL1, 0.5 m DEM GSD, one sensor, one
+# season, one spec, covering every named miarolitic intrusive center. That
+# single-acquisition coverage is precisely what lets detection thresholds
+# calibrated in one district transfer elsewhere without cross-project bias, so
+# mixing acquisitions would forfeit the property the whole method rests on.
+#
+# Filtering is necessary because TNM's `datasets` parameter selects by product
+# TYPE, not by project, so a corridor query returns every overlapping
+# acquisition. Measured on the Topaz Point corridor: 18 D23 tiles (2.31 GB) plus
+# 18 tiles of CO_Central_and_WesternCO_2016_A16 (1.20 GB) -- 36 tiles and 3.51 GB
+# against the 18 actually wanted. The parent spec names that 2016 coverage as
+# materially weaker and unused except as a change-detection reference, so
+# presenting it in an approval bill would invite a human to authorise exactly the
+# data the design rejects.
+LIDAR_PROJECT = "CO_ArapahoRooseveltPikeNF_D23"
+
 
 @dataclass(frozen=True)
 class Product:
@@ -1576,15 +1592,35 @@ def parse_products(payload):
     return products
 
 
-def fetch_products(dataset, bbox_wgs84, *, max_items=500):
-    """Fetch products of `dataset` intersecting `bbox_wgs84`. Performs I/O."""
+def products_for_project(products, project):
+    """Keep only the products belonging to one 3DEP acquisition.
+
+    Matched on the product title, which carries the project name -- e.g.
+    `USGS Lidar Point Cloud CO_ArapahoRooseveltPikeNF_D23 48904342`. A substring
+    test rather than a parse: the title format is not contractual, and a parse
+    that silently mismatched would drop every tile and report an empty corridor,
+    which is the failure mode this project is least willing to accept.
+    """
+    if not project:
+        raise ValueError("project must be a non-empty string; an empty filter keeps everything")
+    return [p for p in products if project in p.title]
+
+
+def fetch_products(dataset, bbox_wgs84, *, project=None, max_items=500):
+    """Fetch products of `dataset` intersecting `bbox_wgs84`. Performs I/O.
+
+    Passing `project` restricts the result to one acquisition -- see
+    `LIDAR_PROJECT` for why that matters. Omitting it returns every overlapping
+    acquisition, which is what the raw service does.
+    """
     params = {
         "datasets": dataset,
         "bbox": ",".join(f"{v:.6f}" for v in bbox_wgs84),
         "max": str(max_items),
         "outputFormat": "JSON",
     }
-    return parse_products(get_json(TNM_URL, params, what=f"TNM {dataset}"))
+    products = parse_products(get_json(TNM_URL, params, what=f"TNM {dataset}"))
+    return products if project is None else products_for_project(products, project)
 
 
 def missing_cells(products, bbox_utm):
@@ -2308,7 +2344,12 @@ from pegmatite_prospector.aoi.corridor import corridor_bbox
 from pegmatite_prospector.aoi.tilegrid import tile_cells
 from pegmatite_prospector.sources.crs import LIDAR_CRS, WGS84, reproject
 from pegmatite_prospector.sources.roads import fetch_roads
-from pegmatite_prospector.sources.tnm import LPC_DATASET, fetch_products, missing_cells
+from pegmatite_prospector.sources.tnm import (
+    LIDAR_PROJECT,
+    LPC_DATASET,
+    fetch_products,
+    missing_cells,
+)
 
 # Topaz Point Picnic Area, a.k.a. Virgins Bath Picnic Ground: 8,809 ft, on the
 # Devils Head 7.5' quad. The one human-supplied input in the whole derivation,
@@ -2398,8 +2439,8 @@ def main(argv=None):
     )
     bbox_wgs84 = (xs[0], ys[0], xs[1], ys[1])
 
-    print("Discovering lidar tiles...", file=sys.stderr)
-    products = fetch_products(LPC_DATASET, bbox_wgs84)
+    print(f"Discovering lidar tiles for {LIDAR_PROJECT}...", file=sys.stderr)
+    products = fetch_products(LPC_DATASET, bbox_wgs84, project=LIDAR_PROJECT)
     print(format_download_bill(products, missing_cells(products, bbox_utm)))
     return 0
 
@@ -2432,7 +2473,8 @@ Expected: `data/` and the raster/vector patterns all present.
 ```
 
 Expected: a corridor near 2.0 × 4.6 km / ~9.3 km², around 18 grid cells, and a bill of roughly
-1.0–1.6 GB. **Record the actual figures in the commit message.** If discovery reports missing cells,
+2.0–2.6 GB (real D23 tiles here average ~128 MB, not the 75 MB used for the earlier
+back-of-envelope estimate). **Record the actual figures in the commit message.** If discovery reports missing cells,
 do not proceed to Task 10 — investigate whether the shortfall is real coverage or the empty-200
 failure. If TNM raises `SourceUnavailable`, that is the guard working; retry later.
 
