@@ -1579,7 +1579,7 @@ def missing_cells(products, bbox_utm):
 .venv/bin/python -m pytest tests/sources/test_tnm.py -v
 ```
 
-Expected: 7 passed.
+Expected: 8 passed.
 
 - [ ] **Step 6: Lint and commit**
 
