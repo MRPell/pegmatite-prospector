@@ -1,0 +1,184 @@
+{
+ "displayFieldName": "ID",
+ "fieldAliases": {
+  "name": "NAME",
+  "id": "ID",
+  "surface_type": "SURFACE_TYPE",
+  "oper_maint_level": "OPER_MAINT_LEVEL",
+  "loc_error": "LOC_ERROR",
+  "gis_miles": "GIS_MILES",
+  "route_status": "ROUTE_STATUS"
+ },
+ "geometryType": "esriGeometryPolyline",
+ "spatialReference": {
+  "wkid": 4326,
+  "latestWkid": 4326
+ },
+ "fields": [
+  {
+   "name": "name",
+   "type": "esriFieldTypeString",
+   "alias": "NAME",
+   "length": 30
+  },
+  {
+   "name": "id",
+   "type": "esriFieldTypeString",
+   "alias": "ID",
+   "length": 30
+  },
+  {
+   "name": "surface_type",
+   "type": "esriFieldTypeString",
+   "alias": "SURFACE_TYPE",
+   "length": 40
+  },
+  {
+   "name": "oper_maint_level",
+   "type": "esriFieldTypeString",
+   "alias": "OPER_MAINT_LEVEL",
+   "length": 40
+  },
+  {
+   "name": "loc_error",
+   "type": "esriFieldTypeString",
+   "alias": "LOC_ERROR",
+   "length": 50
+  },
+  {
+   "name": "gis_miles",
+   "type": "esriFieldTypeDouble",
+   "alias": "GIS_MILES"
+  },
+  {
+   "name": "route_status",
+   "type": "esriFieldTypeString",
+   "alias": "ROUTE_STATUS",
+   "length": 40
+  }
+ ],
+ "features": [
+  {
+   "attributes": {
+    "name": "TOPAZ POINT PG",
+    "id": "300.M",
+    "surface_type": "NAT - NATIVE MATERIAL",
+    "oper_maint_level": "3 - SUITABLE FOR PASSENGER CARS",
+    "loc_error": "NO ERROR",
+    "gis_miles": 0.073,
+    "route_status": "EX - EXISTING"
+   },
+   "geometry": {
+    "paths": [
+     [
+      [
+       -105.11734258883367,
+       39.2580276015948
+      ],
+      [
+       -105.11728840583314,
+       39.25813394061329
+      ],
+      [
+       -105.11722957883028,
+       39.258228452630405
+      ],
+      [
+       -105.11714857182189,
+       39.25831951764864
+      ],
+      [
+       -105.11705369980936,
+       39.258401954666525
+      ],
+      [
+       -105.1169451357942,
+       39.25848907368603
+      ],
+      [
+       -105.11682303277667,
+       39.25858304570741
+      ],
+      [
+       -105.11669007375473,
+       39.25865948372709
+      ],
+      [
+       -105.1165677867318,
+       39.25870576874185
+      ],
+      [
+       -105.11641675170054,
+       39.25873639475639
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "attributes": {
+    "name": "RAMPART RANGE",
+    "id": "300",
+    "surface_type": "AGG - CRUSHED AGGREGATE OR GRAVEL",
+    "oper_maint_level": "3 - SUITABLE FOR PASSENGER CARS",
+    "loc_error": "NO ERROR",
+    "gis_miles": 18.752,
+    "route_status": "EX - EXISTING"
+   },
+   "geometry": {
+    "paths": [
+     [
+      [
+       -105.05190120553014,
+       39.19332769101266
+      ],
+      [
+       -105.0519088916517,
+       39.194398974161736
+      ],
+      [
+       -105.05193333472387,
+       39.19499378224316
+      ],
+      [
+       -105.05193996779884,
+       39.195650487334426
+      ],
+      [
+       -105.0519464848879,
+       39.196433698443336
+      ],
+      [
+       -105.05196758397697,
+       39.19718680554711
+      ],
+      [
+       -105.0519879030162,
+       39.19749537958881
+      ],
+      [
+       -105.05196665503271,
+       39.197686766617004
+      ],
+      [
+       -105.05178936502543,
+       39.197986381670816
+      ],
+      [
+       -105.05162424603166,
+       39.198381904737225
+      ],
+      [
+       -105.05149268609524,
+       39.19922101786329
+      ],
+      [
+       -105.05143976011843,
+       39.19953663491097
+      ]
+     ]
+    ]
+   }
+  }
+ ]
+}
