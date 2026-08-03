@@ -1,7 +1,15 @@
 import pytest
 
 from pegmatite_prospector.sources.tnm import Product
-from scripts.derive_corridor import TOPAZ_POINT_WGS84, format_download_bill
+from scripts.derive_corridor import (
+    TOPAZ_POINT_WGS84,
+    format_download_bill,
+    format_reach_warning,
+)
+
+# A straight north-south road, 10 km long, vertices every 100 m.
+STRAIGHT_ROAD = [(486_000.0, 4_345_000.0 + n * 100.0) for n in range(101)]
+MIDDLE = (486_000.0, 4_350_000.0)
 
 
 def _product(name, size):
@@ -47,6 +55,30 @@ def test_missing_grid_cells_are_reported_prominently_rather_than_omitted():
 def test_a_complete_response_says_so_instead_of_warning():
     bill = format_download_bill([_product("a", 1)], [])
     assert "WARNING" not in bill
+
+
+def test_a_road_reaching_the_full_half_length_both_ways_produces_no_warning():
+    assert format_reach_warning(STRAIGHT_ROAD, MIDDLE, 3000.0, 1) is None
+
+
+def test_a_road_too_short_in_both_directions_names_both_shortfalls():
+    # 5 km of road each way against 6 km requested.
+    warning = format_reach_warning(STRAIGHT_ROAD, MIDDLE, 6000.0, 1)
+    assert "WARNING" in warning
+    assert warning.count("1000 m") == 2
+
+
+def test_a_split_road_short_in_one_direction_only_is_still_reported():
+    # The failure this exists for: USFS returning FSR 300 as two features after a
+    # district-boundary split or a data refresh. Only the longer limb is used, so
+    # the corridor shrinks on one side with nothing else in the output saying so.
+    off_centre = (486_000.0, 4_346_000.0)
+    warning = format_reach_warning(STRAIGHT_ROAD, off_centre, 3000.0, 2)
+    assert "WARNING" in warning
+    assert "2000 m" in warning
+    # The path count is what points at a split as the cause rather than a road
+    # that genuinely ends nearby.
+    assert "2 path(s)" in warning
 
 
 def test_an_empty_product_list_does_not_report_a_zero_byte_download_as_fine():

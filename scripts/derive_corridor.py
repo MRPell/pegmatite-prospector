@@ -14,7 +14,7 @@ bulk fetch is a real failure mode rather than a hypothetical one.
 import argparse
 import sys
 
-from pegmatite_prospector.aoi.corridor import corridor_bbox
+from pegmatite_prospector.aoi.corridor import along_road_distances, corridor_bbox
 from pegmatite_prospector.aoi.tilegrid import tile_cells
 from pegmatite_prospector.sources.crs import LIDAR_CRS, WGS84, reproject
 from pegmatite_prospector.sources.roads import fetch_roads
@@ -34,6 +34,43 @@ ROAD_NAME = "RAMPART RANGE"
 # Generous enough to capture the whole named route near the anchor before the
 # along-road limit trims it. FSR 300 runs 11.7 km north and 17.8 km south.
 ROAD_SEARCH_PAD_DEG = 0.25
+
+# Road vertices are metres apart, so a path that genuinely spans the requested
+# half-length overshoots it by far more than this. The tolerance exists only so
+# floating-point noise cannot raise a warning that means nothing.
+REACH_TOLERANCE_M = 1.0
+
+
+def format_reach_warning(path, anchor, half_length_m, n_paths):
+    """Warn when `path` does not reach `half_length_m` both ways from `anchor`.
+
+    Returns `None` when the reach is adequate.
+
+    Only one path is measured, because only the longest is used. If USFS ever
+    returns FSR 300 as two features or two paths -- a routine consequence of a
+    district-boundary split or a data refresh -- the corridor is derived from the
+    longer fragment alone: a smaller bbox and fewer tiles, with the printed
+    dimensions the only thing that would ever say so. This makes it say so.
+    """
+    distances = along_road_distances(path, anchor)
+    toward_start = half_length_m - distances[0]
+    toward_end = half_length_m - distances[-1]
+    if max(toward_start, toward_end) <= REACH_TOLERANCE_M:
+        return None
+    reach = f"{distances[0]:.0f} m toward its start and {distances[-1]:.0f} m toward its end"
+    short = f"{max(0.0, toward_start):.0f} m and {max(0.0, toward_end):.0f} m"
+    return "\n".join(
+        [
+            "",
+            f"WARNING: the road path used reaches {reach} from the anchor,",
+            f"  against the {half_length_m:.0f} m requested each way -- short by {short}",
+            "  respectively. The corridor and the tile bill below are correspondingly",
+            f"  smaller than the sizing table predicts. {n_paths} path(s) were returned and",
+            "  the longest was used, so a split route contributes only one limb. A",
+            "  genuinely short road near the end of a route produces this legitimately.",
+            "",
+        ]
+    )
 
 
 def format_download_bill(products, missing):
@@ -98,11 +135,15 @@ def main(argv=None):
     if not segments:
         print(f"ERROR: no road named {ROAD_NAME} found near the anchor.", file=sys.stderr)
         return 1
-    path = max((p for s in segments for p in s.paths), key=len)
-    print(f"  {len(path)} vertices", file=sys.stderr)
+    paths = [p for s in segments for p in s.paths]
+    path = max(paths, key=len)
+    print(f"  {len(path)} vertices, longest of {len(paths)} path(s)", file=sys.stderr)
 
     anchor_xs, anchor_ys = reproject([lon], [lat], WGS84, LIDAR_CRS)
     anchor = (anchor_xs[0], anchor_ys[0])
+    warning = format_reach_warning(path, anchor, args.half_length, len(paths))
+    if warning:
+        print(warning, file=sys.stderr)
     bbox_utm = corridor_bbox(path, anchor, args.half_length, args.buffer)
     width_km = (bbox_utm[2] - bbox_utm[0]) / 1000.0
     height_km = (bbox_utm[3] - bbox_utm[1]) / 1000.0
