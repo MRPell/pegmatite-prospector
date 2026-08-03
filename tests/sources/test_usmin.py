@@ -3,7 +3,7 @@ from pathlib import Path
 import pytest
 
 from pegmatite_prospector.sources.crs import CrsMismatch
-from pegmatite_prospector.sources.http import SourceUnavailable
+from pegmatite_prospector.sources.http import SourceUnavailable, SuspiciousResponse
 from pegmatite_prospector.sources.usmin import (
     USMIN_SOURCE_CRS,
     USMIN_TYPENAME,
@@ -12,9 +12,30 @@ from pegmatite_prospector.sources.usmin import (
 
 FIXTURE = Path(__file__).parent / "fixtures" / "usmin_points_high.xml"
 
+# The box the desk sanity check actually queries: the Dakan Mountain and Devils
+# Head quads.
+SEARCH_BOX = (-105.10, 39.17, -105.02, 39.30)
+
 
 def _xml():
     return FIXTURE.read_text()
+
+
+def _one_point_xml(lon, lat):
+    return (
+        '<?xml version="1.0" encoding="UTF-8"?>'
+        '<wfs:FeatureCollection xmlns:wfs="http://www.opengis.net/wfs"'
+        ' xmlns:gml="http://www.opengis.net/gml"'
+        ' xmlns:ms="http://mapserver.gis.umn.edu/mapserver">'
+        "<gml:featureMember><ms:points-high>"
+        "<ms:ftr_type>Prospect Pit</ms:ftr_type>"
+        "<ms:topo_name>Devils Head</ms:topo_name>"
+        '<ms:geometry><gml:Point srsName="EPSG:4267">'
+        f"<gml:coordinates>{lon:.6f},{lat:.6f}</gml:coordinates>"
+        "</gml:Point></ms:geometry>"
+        "</ms:points-high></gml:featureMember>"
+        "</wfs:FeatureCollection>"
+    )
 
 
 def test_the_service_is_declared_to_publish_nad27():
@@ -115,6 +136,26 @@ def test_a_per_feature_srs_that_disagrees_with_the_collection_is_caught():
     xml = 'srsName="EPSG:4269"'.join(parts)
     with pytest.raises(CrsMismatch, match="4269"):
         parse_usmin(xml)
+
+
+def test_a_point_far_outside_the_requested_bbox_raises():
+    # The failure this guards is the one measured on this very host: the sibling
+    # MRDS endpoint silently ignored a bbox parameter and served the entire 697 MB
+    # national dataset. An unfiltered USMIN response parses perfectly well, so
+    # without this the desk sanity check would bury the 11 real Colorado features
+    # under tens of thousands of national rows and still exit 0.
+    xml = _one_point_xml(-118.2437, 34.0522)
+    with pytest.raises(SuspiciousResponse, match="usmin"):
+        parse_usmin(xml, bbox_wgs84=SEARCH_BOX)
+
+
+def test_a_point_just_outside_the_bbox_by_less_than_the_datum_shift_is_accepted():
+    # The caller states the box in WGS84; the service applies it in NAD27. That
+    # ~30 m (~0.0003 deg) difference legitimately puts an edge feature just
+    # outside the box as stated, so the check allows 0.01 deg. 0.005 deg west of
+    # the western edge must pass.
+    xml = _one_point_xml(SEARCH_BOX[0] - 0.005, 39.25)
+    assert len(parse_usmin(xml, bbox_wgs84=SEARCH_BOX)) == 1
 
 
 def test_a_response_carrying_features_but_no_srs_at_all_raises():

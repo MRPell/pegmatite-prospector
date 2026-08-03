@@ -21,7 +21,7 @@ import re
 from dataclasses import dataclass
 
 from pegmatite_prospector.sources.crs import LIDAR_CRS, NAD27, assert_crs, reproject
-from pegmatite_prospector.sources.http import SourceUnavailable, get_text
+from pegmatite_prospector.sources.http import SourceUnavailable, assert_within_bbox, get_text
 
 USMIN_URL = "https://mrdata.usgs.gov/services/usmin"
 USMIN_SOURCE_CRS = NAD27
@@ -29,6 +29,18 @@ USMIN_SOURCE_CRS = NAD27
 # polygons; points-high and points-low returned identical counts on every
 # bounding box tested, and points-high is the higher-confidence set.
 USMIN_TYPENAME = "points-high"
+
+# Slack allowed when checking that the service honoured the bbox. The caller
+# supplies WGS84 while the service applies the box in its own NAD27 frame, and in
+# Colorado that datum difference is about 30 m -- roughly 0.0003 deg. So 0.01 deg
+# is an order of magnitude of headroom on the only legitimate reason a returned
+# point can sit outside the requested box, while staying four orders of magnitude
+# below the continental span an unfiltered national response would show.
+#
+# Near-containment rather than the overhang test roads.py uses: a road crossing
+# the boundary is legitimately returned in full, but a point has no extent and
+# cannot straddle anything, so nothing correct reaches far outside the box.
+_BBOX_DATUM_ALLOWANCE_DEG = 0.01
 
 _MEMBER = "<gml:featureMember>"
 _COORDS = re.compile(r"<gml:coordinates[^>]*>([^<]+)</gml:coordinates>")
@@ -52,12 +64,18 @@ class MineFeature:
     county: str
 
 
-def parse_usmin(xml):
+def parse_usmin(xml, *, bbox_wgs84=None):
     """Convert a WFS GetFeature response into `MineFeature`s in `LIDAR_CRS`.
 
     An empty collection parses as an empty list, which is a real answer here:
     the Devils Head corridor genuinely contains no USMIN features, and that is
     a finding rather than a failure.
+
+    Passing `bbox_wgs84` additionally verifies the service honoured the spatial
+    filter. This host was observed serving the entire national dataset for a
+    bbox query on its sibling MRDS endpoint, and an unfiltered USMIN response
+    parses cleanly -- tens of thousands of rows that bury the handful of real
+    local features while every caller exits successfully.
     """
     members = xml.split(_MEMBER)[1:]
 
@@ -82,6 +100,7 @@ def parse_usmin(xml):
         assert_crs(srs, USMIN_SOURCE_CRS, "usmin")
 
     features = []
+    raw_points = []
     for member in members:
         # Take the last single-pair coordinates element. Each member emits its
         # boundedBy envelope (two space-separated pairs) before the point.
@@ -89,6 +108,10 @@ def parse_usmin(xml):
         if not points:
             continue
         lon, lat = (float(v) for v in points[-1].split(","))
+        # Kept pre-reprojection: the bbox check below is against the box as the
+        # caller stated it, in degrees, so comparing converted metres to it would
+        # be a unit mismatch that always fails.
+        raw_points.append((lon, lat))
         xs, ys = reproject([lon], [lat], USMIN_SOURCE_CRS, LIDAR_CRS)
         features.append(
             MineFeature(
@@ -100,6 +123,16 @@ def parse_usmin(xml):
                 county=_field(member, "county"),
             )
         )
+
+    if bbox_wgs84 is not None:
+        minx, miny, maxx, maxy = bbox_wgs84
+        grown_bbox = (
+            minx - _BBOX_DATUM_ALLOWANCE_DEG,
+            miny - _BBOX_DATUM_ALLOWANCE_DEG,
+            maxx + _BBOX_DATUM_ALLOWANCE_DEG,
+            maxy + _BBOX_DATUM_ALLOWANCE_DEG,
+        )
+        assert_within_bbox(raw_points, grown_bbox, "usmin")
     return features
 
 
@@ -118,4 +151,4 @@ def fetch_usmin(bbox_wgs84):
         "typeName": USMIN_TYPENAME,
         "bbox": ",".join(str(v) for v in bbox_wgs84),
     }
-    return parse_usmin(get_text(USMIN_URL, params, what="usmin"))
+    return parse_usmin(get_text(USMIN_URL, params, what="usmin"), bbox_wgs84=bbox_wgs84)
