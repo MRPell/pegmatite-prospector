@@ -21,7 +21,11 @@ from dataclasses import dataclass
 
 from pegmatite_prospector.aoi.tilegrid import cell_bounds, tile_cells
 from pegmatite_prospector.sources.crs import LIDAR_CRS, WGS84, reproject
-from pegmatite_prospector.sources.http import SourceUnavailable, get_json
+from pegmatite_prospector.sources.http import (
+    MissingFieldError,
+    SourceUnavailable,
+    get_json,
+)
 
 TNM_URL = "https://tnmaccess.nationalmap.gov/api/v1/products"
 TNM_SOURCE_CRS = WGS84
@@ -90,7 +94,8 @@ def parse_products(payload):
     """Convert a TNM products response into `Product`s.
 
     Raises `SourceUnavailable` when the response cannot be distinguished from a
-    service failure -- see the module docstring.
+    service failure -- see the module docstring -- and `MissingFieldError` when
+    it answered but omitted a field an item cannot be built without.
     """
     if "total" not in payload:
         raise SourceUnavailable(
@@ -100,7 +105,7 @@ def parse_products(payload):
         )
     items = payload.get("items")
     if items is None:
-        raise SourceUnavailable("TNM response has 'total' but no 'items' key")
+        raise MissingFieldError("TNM response has 'total' but no 'items' key")
 
     products = []
     for item in items:
@@ -113,7 +118,7 @@ def parse_products(payload):
                 float(extent["maxY"]),
             )
         except (KeyError, TypeError, ValueError) as exc:
-            raise SourceUnavailable(
+            raise MissingFieldError(
                 f"TNM item {item.get('title')!r} has no usable boundingBox; tile identity "
                 "comes from this field, so it cannot be defaulted"
             ) from exc

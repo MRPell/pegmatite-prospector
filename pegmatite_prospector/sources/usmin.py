@@ -21,7 +21,7 @@ import re
 from dataclasses import dataclass
 
 from pegmatite_prospector.sources.crs import LIDAR_CRS, NAD27, assert_crs, reproject
-from pegmatite_prospector.sources.http import SourceUnavailable, assert_within_bbox, get_text
+from pegmatite_prospector.sources.http import MissingFieldError, assert_within_bbox, get_text
 
 USMIN_URL = "https://mrdata.usgs.gov/services/usmin"
 USMIN_SOURCE_CRS = NAD27
@@ -91,7 +91,7 @@ def parse_usmin(xml, *, bbox_wgs84=None):
         # the service has quietly migrated. An empty collection is exempt
         # because it carries no coordinates to mis-convert, which is what keeps
         # the "zero features is a finding, not a failure" behaviour intact.
-        raise SourceUnavailable(
+        raise MissingFieldError(
             "usmin returned features with no srsName anywhere; the source datum cannot be "
             "verified, and assuming NAD27 would silently shift every point if the service "
             "has migrated"

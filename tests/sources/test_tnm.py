@@ -3,7 +3,7 @@ from pathlib import Path
 
 import pytest
 
-from pegmatite_prospector.sources.http import SourceUnavailable
+from pegmatite_prospector.sources.http import MissingFieldError, SourceUnavailable
 from pegmatite_prospector.sources.tnm import (
     LIDAR_PROJECT,
     TNM_SOURCE_CRS,
@@ -51,7 +51,9 @@ def test_an_explicit_zero_total_is_accepted_as_a_genuine_empty_result():
 
 
 def test_a_total_present_but_items_missing_raises():
-    with pytest.raises(SourceUnavailable, match="items"):
+    # A missing field, not an unreachable service: the distinction the two error
+    # types carry, since the service plainly answered.
+    with pytest.raises(MissingFieldError, match="items"):
         parse_products({"total": 5})
 
 

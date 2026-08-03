@@ -13,7 +13,11 @@ of carrying it forward.
 from dataclasses import dataclass
 
 from pegmatite_prospector.sources.crs import LIDAR_CRS, WGS84, assert_crs, reproject
-from pegmatite_prospector.sources.http import SuspiciousResponse, get_json
+from pegmatite_prospector.sources.http import (
+    MissingFieldError,
+    SuspiciousResponse,
+    get_json,
+)
 
 ROAD_SERVICE_URL = (
     "https://apps.fs.usda.gov/arcx/rest/services/EDW/EDW_RoadBasic_01/MapServer/0/query"
@@ -24,10 +28,6 @@ ROAD_SOURCE_CRS = WGS84
 # Lowercase, because that is what the service publishes. Requesting the
 # uppercase aliases silently yields nulls.
 _FIELDS = "name,id,surface_type,oper_maint_level,loc_error,gis_miles,route_status"
-
-
-class MissingFieldError(ValueError):
-    """A response arrived but lacked a field the adapter depends on."""
 
 
 def _assert_response_crs(payload):

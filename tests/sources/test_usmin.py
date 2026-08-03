@@ -3,7 +3,7 @@ from pathlib import Path
 import pytest
 
 from pegmatite_prospector.sources.crs import CrsMismatch
-from pegmatite_prospector.sources.http import SourceUnavailable, SuspiciousResponse
+from pegmatite_prospector.sources.http import MissingFieldError, SuspiciousResponse
 from pegmatite_prospector.sources.usmin import (
     USMIN_SOURCE_CRS,
     USMIN_TYPENAME,
@@ -162,5 +162,5 @@ def test_a_response_carrying_features_but_no_srs_at_all_raises():
     # Absent is as dangerous as wrong. The empty collection stays exempt because
     # it has no coordinates to mis-convert.
     xml = _xml().replace(' srsName="EPSG:4267"', "")
-    with pytest.raises(SourceUnavailable, match="no srsName"):
+    with pytest.raises(MissingFieldError, match="no srsName"):
         parse_usmin(xml)

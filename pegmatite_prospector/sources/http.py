@@ -27,6 +27,16 @@ class SuspiciousResponse(RuntimeError):
     """A source answered, but the answer contradicts what was asked for."""
 
 
+class MissingFieldError(ValueError):
+    """A response arrived but lacked a field the adapter depends on.
+
+    Distinct from `SourceUnavailable`: the service answered, so it is reachable.
+    What is absent is a field the adapter cannot proceed without, and every
+    adapter raises this one type for that situation so a caller can catch it
+    without knowing which source it came from.
+    """
+
+
 # Retried status codes. 429 and 5xx are transient by definition; 403 and 404 are
 # not, and retrying them just delays a real error report.
 _RETRY_STATUS = frozenset({429, 500, 502, 503, 504})
