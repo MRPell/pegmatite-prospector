@@ -304,6 +304,7 @@ EPSG:4267, and the offset near Topaz Point is tens of metres against a
 - Consumes: nothing from earlier tasks.
 - Produces:
   - `class SourceUnavailable(RuntimeError)`
+  - `classify_status(status_code) -> "ok" | "retry" | "fatal"` (pure; the testable seam)
   - `get_json(url, params, *, timeout=60.0, attempts=4, what=None) -> dict`
   - `get_text(url, params, *, timeout=60.0, attempts=4, what=None) -> str`
     (`what` names the source in error messages; defaults to the URL)
@@ -408,18 +409,44 @@ class SuspiciousResponse(RuntimeError):
 _RETRY_STATUS = frozenset({429, 500, 502, 503, 504})
 
 
+def classify_status(status_code):
+    """Return `"ok"`, `"retry"`, or `"fatal"` for an HTTP status code.
+
+    Extracted as a pure function because it is the load-bearing decision in
+    `_get`, and the only part of it testable without mocking the boundary. An
+    earlier revision folded it into `_get` and called `raise_for_status()`
+    inside the same `try` that catches `RequestException`; since `HTTPError`
+    subclasses `RequestException`, every 404 was swallowed and retried through
+    the full backoff before being reported. Measured against a real 404 on a
+    slow service that cost **128.8 s** rather than the 7 s of intended sleep,
+    because each retry also pays the request round-trip. Keeping the decision
+    separate makes that class of mistake visible.
+    """
+    if status_code in _RETRY_STATUS:
+        return "retry"
+    if 200 <= status_code < 400:
+        return "ok"
+    return "fatal"
+
+
 def _get(url, params, timeout, attempts, what):
     last = None
     for attempt in range(attempts):
+        # `requests.get` is the only call inside the `try`, so no HTTP status
+        # exception can be mistaken for a transport failure.
         try:
             response = requests.get(url, params=params, timeout=timeout)
-            if response.status_code in _RETRY_STATUS:
-                last = f"HTTP {response.status_code}"
-            else:
-                response.raise_for_status()
-                return response
         except requests.RequestException as exc:
             last = str(exc)
+        else:
+            verdict = classify_status(response.status_code)
+            if verdict == "ok":
+                return response
+            if verdict == "fatal":
+                raise SourceUnavailable(
+                    f"{what}: HTTP {response.status_code} {response.reason}, not retryable"
+                )
+            last = f"HTTP {response.status_code} {response.reason}"
         if attempt < attempts - 1:
             # Exponential backoff. These are public services with no SLA and
             # observed rate limiting; hammering them is how a transient outage
