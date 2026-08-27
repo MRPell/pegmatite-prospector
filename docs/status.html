@@ -1,0 +1,999 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Pegmatite Prospector — Plan &amp; Status</title>
+</head>
+<body>
+
+<style>
+  /* ============================================================
+     Palette derived from the subject: Pikes Peak granite mineralogy
+     and USGS quad-sheet ink. Amazonite teal is the accent; the
+     four status hues (moss / topaz gold / iron brick / ash) are
+     semantic and deliberately outside the accent family.
+     ============================================================ */
+  :root {
+    --ground:        #EDEEEB;   /* granite dust, faint green-grey bias */
+    --panel:         #F7F8F6;
+    --panel-sunk:    #E4E6E2;
+    --ink:           #1C2321;   /* near-black, green bias */
+    --ink-soft:      #4E5854;
+    --ink-faint:     #78827D;
+    --rule:          #D2D5CF;
+    --rule-strong:   #B4B9B1;
+
+    --accent:        #1F6F66;   /* amazonite */
+    --accent-deep:   #14524B;
+    --accent-wash:   #DCE8E5;
+
+    --sepia:         #6E5340;   /* contour ink */
+
+    --done:          #5C7A3F;   /* moss */
+    --done-wash:     #E3EAD8;
+    --active:        #B5762A;   /* topaz, sherry tint */
+    --active-wash:   #F5E8D2;
+    --open:          #9E4A3C;   /* iron oxide staining */
+    --open-wash:     #F3DFDA;
+    --later:         #7C837F;   /* ash */
+    --later-wash:    #E5E7E4;
+
+    --shadow: 0 1px 2px rgba(28,35,33,.06), 0 4px 14px rgba(28,35,33,.05);
+
+    --serif: ui-serif, Georgia, "Iowan Old Style", "Times New Roman", serif;
+    --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, "Helvetica Neue", sans-serif;
+    --mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --ground:      #121614;
+      --panel:       #1A201D;
+      --panel-sunk:  #0D110F;
+      --ink:         #E6EAE6;
+      --ink-soft:    #A8B2AC;
+      --ink-faint:   #77817B;
+      --rule:        #2A322E;
+      --rule-strong: #3C453F;
+
+      --accent:      #4FB3A6;
+      --accent-deep: #7FCFC4;
+      --accent-wash: #16302C;
+
+      --sepia:       #B08E75;
+
+      --done:        #93B26C;
+      --done-wash:   #1E2618;
+      --active:      #DFA85A;
+      --active-wash: #2E2214;
+      --open:        #D2705E;
+      --open-wash:   #2E1A16;
+      --later:       #8A928C;
+      --later-wash:  #1E2320;
+
+      --shadow: 0 1px 2px rgba(0,0,0,.4), 0 4px 16px rgba(0,0,0,.3);
+    }
+  }
+
+  :root[data-theme="dark"] {
+    --ground:      #121614;
+    --panel:       #1A201D;
+    --panel-sunk:  #0D110F;
+    --ink:         #E6EAE6;
+    --ink-soft:    #A8B2AC;
+    --ink-faint:   #77817B;
+    --rule:        #2A322E;
+    --rule-strong: #3C453F;
+    --accent:      #4FB3A6;
+    --accent-deep: #7FCFC4;
+    --accent-wash: #16302C;
+    --sepia:       #B08E75;
+    --done:        #93B26C;
+    --done-wash:   #1E2618;
+    --active:      #DFA85A;
+    --active-wash: #2E2214;
+    --open:        #D2705E;
+    --open-wash:   #2E1A16;
+    --later:       #8A928C;
+    --later-wash:  #1E2320;
+    --shadow: 0 1px 2px rgba(0,0,0,.4), 0 4px 16px rgba(0,0,0,.3);
+  }
+
+  :root[data-theme="light"] {
+    --ground:      #EDEEEB;
+    --panel:       #F7F8F6;
+    --panel-sunk:  #E4E6E2;
+    --ink:         #1C2321;
+    --ink-soft:    #4E5854;
+    --ink-faint:   #78827D;
+    --rule:        #D2D5CF;
+    --rule-strong: #B4B9B1;
+    --accent:      #1F6F66;
+    --accent-deep: #14524B;
+    --accent-wash: #DCE8E5;
+    --sepia:       #6E5340;
+    --done:        #5C7A3F;
+    --done-wash:   #E3EAD8;
+    --active:      #B5762A;
+    --active-wash: #F5E8D2;
+    --open:        #9E4A3C;
+    --open-wash:   #F3DFDA;
+    --later:       #7C837F;
+    --later-wash:  #E5E7E4;
+    --shadow: 0 1px 2px rgba(28,35,33,.06), 0 4px 14px rgba(28,35,33,.05);
+  }
+
+  *, *::before, *::after { box-sizing: border-box; }
+
+  body {
+    margin: 0;
+    background: var(--ground);
+    color: var(--ink);
+    font-family: var(--sans);
+    font-size: 16px;
+    line-height: 1.6;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  .wrap {
+    max-width: 1120px;
+    margin: 0 auto;
+    padding: 0 24px 96px;
+    display: flex;
+    flex-direction: column;
+    gap: 56px;
+  }
+
+  a { color: var(--accent); text-decoration-thickness: 1px; text-underline-offset: 2px; }
+  a:focus-visible, summary:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 3px;
+    border-radius: 2px;
+  }
+
+  /* ---------- masthead ---------- */
+
+  .masthead {
+    padding-top: 56px;
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+  }
+  .eyebrow {
+    font-family: var(--mono);
+    font-size: 11px;
+    letter-spacing: .14em;
+    text-transform: uppercase;
+    color: var(--ink-faint);
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    align-items: center;
+  }
+  .eyebrow-mark {
+    width: 26px; height: 1px; background: var(--rule-strong);
+  }
+  .masthead h1 {
+    font-family: var(--serif);
+    font-weight: 500;
+    font-size: clamp(30px, 4.6vw, 46px);
+    line-height: 1.1;
+    letter-spacing: -.015em;
+    margin: 0;
+    text-wrap: balance;
+  }
+  .masthead h1 em {
+    font-style: italic;
+    color: var(--accent);
+  }
+  .standfirst {
+    font-size: 17px;
+    color: var(--ink-soft);
+    max-width: 62ch;
+    margin: 0;
+  }
+
+  /* ---------- key facts strip ---------- */
+
+  .facts {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+    gap: 1px;
+    background: var(--rule);
+    border: 1px solid var(--rule);
+    border-radius: 3px;
+    overflow: hidden;
+  }
+  .fact {
+    background: var(--panel);
+    padding: 14px 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+  }
+  .fact-k {
+    font-family: var(--mono);
+    font-size: 10px;
+    letter-spacing: .1em;
+    text-transform: uppercase;
+    color: var(--ink-faint);
+  }
+  .fact-v {
+    font-family: var(--mono);
+    font-size: 18px;
+    font-variant-numeric: tabular-nums;
+    color: var(--ink);
+    line-height: 1.25;
+  }
+  .fact-v small {
+    font-size: 12px;
+    color: var(--ink-faint);
+    display: block;
+    letter-spacing: 0;
+  }
+
+  /* ---------- section furniture ---------- */
+
+  .sec { display: flex; flex-direction: column; gap: 22px; }
+  .sec-head { display: flex; flex-direction: column; gap: 7px; }
+  .sec-num {
+    font-family: var(--mono);
+    font-size: 11px;
+    letter-spacing: .12em;
+    color: var(--accent);
+  }
+  .sec-head h2 {
+    font-family: var(--serif);
+    font-weight: 500;
+    font-size: clamp(21px, 2.6vw, 27px);
+    line-height: 1.2;
+    margin: 0;
+    letter-spacing: -.01em;
+  }
+  .sec-head p {
+    margin: 0;
+    color: var(--ink-soft);
+    max-width: 68ch;
+    font-size: 15px;
+  }
+
+  /* ---------- status banner ---------- */
+
+  .status {
+    background: var(--panel);
+    border: 1px solid var(--rule);
+    border-left: 3px solid var(--active);
+    border-radius: 3px;
+    padding: 22px 24px;
+    display: grid;
+    grid-template-columns: minmax(0,1fr) auto;
+    gap: 20px 32px;
+    align-items: start;
+    box-shadow: var(--shadow);
+  }
+  .status-body { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+  .status-title {
+    font-family: var(--serif);
+    font-size: 20px;
+    margin: 0;
+    font-weight: 500;
+  }
+  .status-body p { margin: 0; color: var(--ink-soft); font-size: 15px; max-width: 60ch; }
+  .status-meta {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--ink-faint);
+    text-align: right;
+    white-space: nowrap;
+  }
+  .status-meta b { color: var(--ink); font-weight: 500; }
+  @media (max-width: 620px) {
+    .status { grid-template-columns: 1fr; }
+    .status-meta { text-align: left; }
+  }
+
+  /* ---------- phase rail ---------- */
+
+  .rail { display: flex; flex-direction: column; gap: 0; }
+  .stage {
+    display: grid;
+    grid-template-columns: 132px 1fr;
+    gap: 24px;
+    padding: 20px 0;
+    border-top: 1px solid var(--rule);
+  }
+  .stage:first-child { border-top: none; padding-top: 4px; }
+  .stage-side { display: flex; flex-direction: column; gap: 8px; }
+  .stage-tag {
+    font-family: var(--mono);
+    font-size: 10px;
+    letter-spacing: .12em;
+    text-transform: uppercase;
+    color: var(--ink-faint);
+  }
+  .stage-bar { height: 4px; border-radius: 2px; background: var(--panel-sunk); overflow: hidden; }
+  .stage-bar i { display: block; height: 100%; background: var(--rule-strong); }
+  .stage[data-state="done"] .stage-bar i { background: var(--done); }
+  .stage[data-state="active"] .stage-bar i { background: var(--active); }
+  .stage[data-state="gate"] .stage-bar i { background: var(--open); }
+  .stage-main { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+  .stage-main h3 {
+    margin: 0;
+    font-family: var(--serif);
+    font-size: 19px;
+    font-weight: 500;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 10px;
+  }
+  .stage-main p { margin: 0; color: var(--ink-soft); font-size: 15px; max-width: 66ch; }
+  .stage-list {
+    margin: 2px 0 0; padding: 0; list-style: none;
+    display: flex; flex-direction: column; gap: 5px;
+    font-size: 14px; color: var(--ink-soft);
+  }
+  .stage-list li { padding-left: 16px; position: relative; }
+  .stage-list li::before {
+    content: ""; position: absolute; left: 0; top: .62em;
+    width: 5px; height: 5px; border-radius: 50%; background: var(--rule-strong);
+  }
+  @media (max-width: 620px) {
+    .stage { grid-template-columns: 1fr; gap: 12px; }
+  }
+
+  /* ---------- chips ---------- */
+
+  .chip {
+    font-family: var(--mono);
+    font-size: 10px;
+    letter-spacing: .08em;
+    text-transform: uppercase;
+    padding: 3px 8px;
+    border-radius: 2px;
+    white-space: nowrap;
+    border: 1px solid transparent;
+  }
+  .chip[data-s="done"]   { background: var(--done-wash);   color: var(--done);   border-color: var(--done); }
+  .chip[data-s="active"] { background: var(--active-wash); color: var(--active); border-color: var(--active); }
+  .chip[data-s="open"]   { background: var(--open-wash);   color: var(--open);   border-color: var(--open); }
+  .chip[data-s="later"]  { background: var(--later-wash);  color: var(--later);  border-color: var(--rule-strong); }
+  .chip[data-s="gate"]   { background: var(--panel-sunk);  color: var(--ink-soft); border-color: var(--rule-strong); }
+
+  /* ---------- pipeline ---------- */
+
+  .pipe-scroll { overflow-x: auto; padding-bottom: 6px; }
+  .pipe {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(146px, 1fr);
+    gap: 8px;
+    min-width: 900px;
+  }
+  .node {
+    background: var(--panel);
+    border: 1px solid var(--rule);
+    border-top: 3px solid var(--rule-strong);
+    border-radius: 3px;
+    padding: 13px 14px 15px;
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+  }
+  .node[data-phase="a"]    { border-top-color: var(--active); }
+  .node[data-phase="b"]    { border-top-color: var(--later); }
+  .node[data-phase="both"] { border-top-color: var(--accent); }
+  .node-i {
+    font-family: var(--mono);
+    font-size: 10px;
+    color: var(--ink-faint);
+    letter-spacing: .1em;
+  }
+  .node-n {
+    font-family: var(--mono);
+    font-size: 13px;
+    color: var(--ink);
+  }
+  .node p { margin: 0; font-size: 13px; line-height: 1.45; color: var(--ink-soft); }
+  .legend {
+    display: flex; flex-wrap: wrap; gap: 16px;
+    font-family: var(--mono); font-size: 11px; color: var(--ink-faint);
+  }
+  .legend span { display: inline-flex; align-items: center; gap: 7px; }
+  .legend i { width: 16px; height: 3px; border-radius: 2px; display: block; }
+
+  /* ---------- composition diagram ---------- */
+
+  .compose {
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    gap: 18px;
+    align-items: stretch;
+  }
+  .target {
+    background: var(--panel);
+    border: 1px solid var(--rule);
+    border-radius: 3px;
+    padding: 20px;
+    display: flex; flex-direction: column; gap: 10px;
+    box-shadow: var(--shadow);
+  }
+  .target h3 {
+    margin: 0; font-family: var(--serif); font-size: 18px; font-weight: 500;
+  }
+  .target p { margin: 0; font-size: 14px; color: var(--ink-soft); }
+  .target-k {
+    font-family: var(--mono); font-size: 10px; letter-spacing: .1em;
+    text-transform: uppercase; color: var(--ink-faint);
+  }
+  .bridge {
+    display: flex; flex-direction: column; align-items: center;
+    justify-content: center; gap: 8px; min-width: 132px;
+    padding: 8px 0;
+  }
+  .bridge-line {
+    font-family: var(--mono); font-size: 10px; color: var(--accent);
+    letter-spacing: .06em; text-align: center; line-height: 1.5;
+  }
+  .bridge-arrow { color: var(--accent); font-size: 17px; line-height: 1; }
+  @media (max-width: 760px) {
+    .compose { grid-template-columns: 1fr; }
+    .bridge { min-width: 0; flex-direction: row; }
+  }
+
+  /* ---------- board (roadmap table) ---------- */
+
+  .board-scroll {
+    overflow-x: auto;
+    border: 1px solid var(--rule);
+    border-radius: 3px;
+    background: var(--panel);
+  }
+  table { border-collapse: collapse; width: 100%; min-width: 720px; }
+  thead th {
+    text-align: left;
+    font-family: var(--mono);
+    font-size: 10px;
+    letter-spacing: .1em;
+    text-transform: uppercase;
+    color: var(--ink-faint);
+    font-weight: 400;
+    padding: 11px 14px;
+    background: var(--panel-sunk);
+    border-bottom: 1px solid var(--rule);
+    white-space: nowrap;
+  }
+  tbody td {
+    padding: 12px 14px;
+    border-bottom: 1px solid var(--rule);
+    font-size: 14px;
+    color: var(--ink-soft);
+    vertical-align: top;
+  }
+  tbody tr:last-child td { border-bottom: none; }
+  td.id {
+    font-family: var(--mono);
+    font-size: 12px;
+    color: var(--ink);
+    white-space: nowrap;
+  }
+  td.what { color: var(--ink); }
+  td.st { white-space: nowrap; }
+  .row-open  td.id { border-left: 3px solid var(--open);   padding-left: 11px; }
+  .row-done  td.id { border-left: 3px solid var(--done);   padding-left: 11px; }
+  .row-later td.id { border-left: 3px solid var(--later);  padding-left: 11px; }
+  .row-next  td.id { border-left: 3px solid var(--active); padding-left: 11px; }
+
+  /* ---------- callout ---------- */
+
+  .callout {
+    background: var(--open-wash);
+    border: 1px solid var(--open);
+    border-radius: 3px;
+    padding: 20px 22px;
+    display: flex; flex-direction: column; gap: 8px;
+  }
+  .callout-k {
+    font-family: var(--mono); font-size: 10px; letter-spacing: .12em;
+    text-transform: uppercase; color: var(--open);
+  }
+  .callout h3 { margin: 0; font-family: var(--serif); font-size: 19px; font-weight: 500; }
+  .callout p { margin: 0; font-size: 15px; color: var(--ink-soft); max-width: 66ch; }
+
+  /* ---------- ruled-out grid ---------- */
+
+  .methods { display: grid; grid-template-columns: repeat(auto-fit, minmax(232px, 1fr)); gap: 12px; }
+  .method {
+    background: var(--panel);
+    border: 1px solid var(--rule);
+    border-radius: 3px;
+    padding: 15px 16px;
+    display: flex; flex-direction: column; gap: 7px;
+  }
+  .method-h { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+  .method-n { font-family: var(--mono); font-size: 13px; color: var(--ink); }
+  .method p { margin: 0; font-size: 13px; line-height: 1.5; color: var(--ink-soft); }
+  .method[data-v="no"]    { opacity: .78; }
+  .method[data-v="maybe"] { border-color: var(--accent); }
+
+  /* ---------- footer ---------- */
+
+  .foot {
+    border-top: 1px solid var(--rule);
+    padding-top: 20px;
+    font-size: 13px;
+    color: var(--ink-faint);
+    display: flex; flex-direction: column; gap: 6px;
+  }
+  .foot code {
+    font-family: var(--mono); font-size: 12px;
+    background: var(--panel-sunk); padding: 1px 5px; border-radius: 2px; color: var(--ink-soft);
+  }
+
+  strong { color: var(--ink); font-weight: 600; }
+  .mono { font-family: var(--mono); font-size: .92em; }
+</style>
+
+<div class="wrap">
+
+  <header class="masthead">
+    <div class="eyebrow">
+      <span class="eyebrow-mark"></span>
+      <span>Pikes Peak Batholith · Douglas County, Colorado</span>
+    </div>
+    <h1>Finding what the 1880s left behind, and the pockets <em>nobody found at all</em></h1>
+    <p class="standfirst">
+      A GIS workflow that ranks granite terrain by two things at once: where historical
+      prospectors dug, and where miarolitic topaz pockets should still be intact. The first
+      is measurable. The second is the reason for building it.
+    </p>
+  </header>
+
+  <div class="facts">
+    <div class="fact">
+      <span class="fact-k">Elevation source</span>
+      <span class="fact-v">QL1<small>CO_ArapahoRooseveltPikeNF_D23</small></span>
+    </div>
+    <div class="fact">
+      <span class="fact-k">DEM resolution</span>
+      <span class="fact-v">0.5 m<small>NVA RMSEz 5.48 cm</small></span>
+    </div>
+    <div class="fact">
+      <span class="fact-k">Flown</span>
+      <span class="fact-v">2023<small>26 Jul – 30 Oct, Leica TM</small></span>
+    </div>
+    <div class="fact">
+      <span class="fact-k">Batholith area</span>
+      <span class="fact-v">~3,000<small>km², fully covered</small></span>
+    </div>
+    <div class="fact">
+      <span class="fact-k">Point cloud</span>
+      <span class="fact-v">1.1 TB<small>9,188 tiles — streamed</small></span>
+    </div>
+    <div class="fact">
+      <span class="fact-k">Local disk free</span>
+      <span class="fact-v">13 GB<small>the binding constraint</small></span>
+    </div>
+  </div>
+
+  <section class="sec">
+    <div class="status">
+      <div class="status-body">
+        <h2 class="status-title">Design approved. No code written yet.</h2>
+        <p>
+          The spec and roadmap are committed. Next artifact is the phase (a)
+          implementation plan, covering the Devil&rsquo;s Head calibration district only.
+          Nothing downstream of the calibration gate has been designed in detail,
+          deliberately — it should be informed by what calibration actually shows.
+        </p>
+      </div>
+      <div class="status-meta">
+        <span>commit <b>52afc05</b></span>
+        <span>branch <b>main</b></span>
+        <span>4 docs · <b>0</b> modules</span>
+        <span>27 Jul 2026</span>
+      </div>
+    </div>
+  </section>
+
+  <section class="sec">
+    <div class="sec-head">
+      <span class="sec-num">01 — Route</span>
+      <h2>Two phases, separated by a gate that can stop the project</h2>
+      <p>
+        The verifiable half comes first. Detecting historical workings can be checked against
+        workings people already know about; predicting undiscovered pockets cannot be checked
+        against anything. So the speculative half stays behind a gate.
+      </p>
+    </div>
+
+    <div class="rail">
+
+      <div class="stage" data-state="done">
+        <div class="stage-side">
+          <span class="stage-tag">Research</span>
+          <span class="stage-bar"><i style="width:100%"></i></span>
+        </div>
+        <div class="stage-main">
+          <h3>Geology and data reconnaissance <span class="chip" data-s="done">complete</span></h3>
+          <p>
+            Established that the target is NYF-type miarolitic cavities in shallow-crystallized
+            granite, not a mappable pegmatite dike — which changes what the model should rank.
+          </p>
+          <ul class="stage-list">
+            <li>Confirmed one QL1 acquisition covers <em>every</em> named intrusive center (12/12 probe points)</li>
+            <li>Ruled out direct geophysical detection of topaz; recorded three methods worth field trial</li>
+            <li>Found no published attempt to relocate the pocket, and no primary evidence for landslide burial</li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="stage" data-state="done">
+        <div class="stage-side">
+          <span class="stage-tag">Design</span>
+          <span class="stage-bar"><i style="width:100%"></i></span>
+        </div>
+        <div class="stage-main">
+          <h3>Spec, ADR, roadmap <span class="chip" data-s="done">complete</span></h3>
+          <p>
+            Architecture fixed: seven modules, network isolated to one layer, math kept pure
+            and testable. Storage strategy recorded as a decision with a revisit trigger.
+          </p>
+          <ul class="stage-list">
+            <li>Blind-spot reporting folded into phase (a) scope</li>
+            <li>Land status and novelty scoring logged as open gaps for phase (b)</li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="stage" data-state="active">
+        <div class="stage-side">
+          <span class="stage-tag">Phase A · next</span>
+          <span class="stage-bar"><i style="width:8%"></i></span>
+        </div>
+        <div class="stage-main">
+          <h3>Calibrate at Devil&rsquo;s Head <span class="chip" data-s="active">up next</span></h3>
+          <p>
+            25–40 km² around Devil&rsquo;s Head and Long Hollow. The only bulk download in the
+            whole system: 20–40 tiles, 3–5 GB. Build the detector, then prove it on workings
+            already known.
+          </p>
+          <ul class="stage-list">
+            <li>Reclassify ground ourselves — USGS verifies only the minimum class set, and standard filters smooth away the 0.3 m depressions we want</li>
+            <li>Derive local relief, VAT, openness, sky-view factor at 0.5 m</li>
+            <li>Extract closed depressions, then filter on size, depth, circularity</li>
+            <li>Pair each pit with its spoil mound — the discriminator the project rests on</li>
+            <li>Publish ground-return density so &ldquo;nothing found&rdquo; is distinguishable from &ldquo;cannot see&rdquo;</li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="stage" data-state="gate">
+        <div class="stage-side">
+          <span class="stage-tag">Gate</span>
+          <span class="stage-bar"><i style="width:100%"></i></span>
+        </div>
+        <div class="stage-main">
+          <h3>Does it find pits we already know about? <span class="chip" data-s="gate">human call</span></h3>
+          <p>
+            Ground truth is USMIN symbols, mindat coordinates, and georeferenced historical topos —
+            realistically <strong>5–20 features</strong>. A recall figure off twelve positives is a
+            sanity check, not a validation: it can show the detector is broken, never that it is good.
+            So the gate is deliberately a judgment call on the candidate list and its worst false
+            positives, with no numeric threshold to lend false precision.
+          </p>
+        </div>
+      </div>
+
+      <div class="stage" data-state="pending">
+        <div class="stage-side">
+          <span class="stage-tag">Phase B</span>
+          <span class="stage-bar"><i style="width:0%"></i></span>
+        </div>
+        <div class="stage-main">
+          <h3>Rank the batholith <span class="chip" data-s="later">gated</span></h3>
+          <p>
+            Stream every tile, keep only the vectors. Evidence layers compute at 10–30 m —
+            prospectivity has no business being sub-metre, and the coarser grid is what makes
+            3,000 km² tractable.
+          </p>
+          <ul class="stage-list">
+            <li>Proximity to late intrusive centers; granite facies; lineament and fracture-intersection density</li>
+            <li>Detected-workings density feeds back in as evidence</li>
+            <li>Weights live in config, so every revision is a reviewable diff</li>
+          </ul>
+        </div>
+      </div>
+
+    </div>
+  </section>
+
+  <section class="sec">
+    <div class="sec-head">
+      <span class="sec-num">02 — Method</span>
+      <h2>The pipeline</h2>
+      <p>
+        A real sequence, so it is numbered. Network access is confined to stage 1;
+        stages 2 and 3 are pure functions over arrays, which is what makes them testable
+        against synthetic terrain with pits of known geometry.
+      </p>
+    </div>
+
+    <div class="pipe-scroll">
+      <div class="pipe">
+        <div class="node" data-phase="both">
+          <span class="node-i">01</span>
+          <span class="node-n">sources/</span>
+          <p>The only layer that touches HTTP. One adapter per source; each asserts its CRS at the boundary.</p>
+        </div>
+        <div class="node" data-phase="both">
+          <span class="node-i">02</span>
+          <span class="node-n">terrain/</span>
+          <p>Array in, array out. Local relief, VAT, openness, sky-view, slope, curvature, TPI.</p>
+        </div>
+        <div class="node" data-phase="a">
+          <span class="node-i">03</span>
+          <span class="node-n">detect/</span>
+          <p>Depressions → morphometric filters → pit–spoil pairing. Plus the coverage raster.</p>
+        </div>
+        <div class="node" data-phase="b">
+          <span class="node-i">04</span>
+          <span class="node-n">evidence/</span>
+          <p>Each layer a named function returning 0–1, carrying a written rationale.</p>
+        </div>
+        <div class="node" data-phase="b">
+          <span class="node-i">05</span>
+          <span class="node-n">rank/</span>
+          <p>Weighted overlay. Weights in config, never in code.</p>
+        </div>
+        <div class="node" data-phase="both">
+          <span class="node-i">06</span>
+          <span class="node-n">targets/</span>
+          <p>The register. Outlives every other component — it is where field results accumulate.</p>
+        </div>
+      </div>
+    </div>
+
+    <div class="legend">
+      <span><i style="background:var(--active)"></i> built in phase A</span>
+      <span><i style="background:var(--later)"></i> built in phase B</span>
+      <span><i style="background:var(--accent)"></i> spans both</span>
+    </div>
+  </section>
+
+  <section class="sec">
+    <div class="sec-head">
+      <span class="sec-num">03 — Core idea</span>
+      <h2>Why two target types make each other tractable</h2>
+      <p>
+        The problem with predicting undiscovered pockets is that there is nothing to calibrate
+        against. The way out is that historical workings are both a target <em>and</em> a label
+        source.
+      </p>
+    </div>
+
+    <div class="compose">
+      <div class="target">
+        <span class="target-k">Target type 1</span>
+        <h3>Historical workings</h3>
+        <p>
+          Anthropogenic microtopography — pits, trenches, spoil piles. A detection problem
+          on lidar, objectively verifiable, with quasi-labels from USMIN and known localities.
+        </p>
+        <p class="mono" style="color:var(--ink-faint)">measurable · phase A</p>
+      </div>
+
+      <div class="bridge">
+        <span class="bridge-arrow">&rarr;</span>
+        <span class="bridge-line">a pit inside a<br>strong zone ranks<br>top</span>
+        <span class="bridge-arrow">&larr;</span>
+        <span class="bridge-line">1880s miners found<br>pockets by surface sign —<br>their diggings are evidence</span>
+      </div>
+
+      <div class="target">
+        <span class="target-k">Target type 2</span>
+        <h3>Undiscovered pockets</h3>
+        <p>
+          A geological prospectivity problem with no direct signal. Inferred from proximity to
+          late intrusive centers, granite facies, and structural setting.
+        </p>
+        <p class="mono" style="color:var(--ink-faint)">inferred · phase B</p>
+      </div>
+    </div>
+
+    <div class="callout">
+      <span class="callout-k">Largest technical risk</span>
+      <h3>Pit&ndash;spoil pairing has to work</h3>
+      <p>
+        Treefall pits, boulder hollows, and drainage features all read as closed depressions at
+        0.5 m. The one thing separating a prospect pit from them is the adjacent mound of
+        displaced material. If that pairing does not discriminate, phase (a) drowns in false
+        positives and nothing downstream matters. It is the first thing to attack.
+      </p>
+    </div>
+  </section>
+
+  <section class="sec">
+    <div class="sec-head">
+      <span class="sec-num">04 — Known weaknesses</span>
+      <h2>Gaps, and simplifications we chose on purpose</h2>
+      <p>
+        Kept visible because a simplification nobody records becomes an unexamined assumption,
+        and then becomes a wrong answer nobody questions. Every concession carries a trigger
+        for revisiting it.
+      </p>
+    </div>
+
+    <div class="board-scroll">
+      <table>
+        <thead>
+          <tr>
+            <th scope="col">ID</th>
+            <th scope="col">What</th>
+            <th scope="col">Better version</th>
+            <th scope="col">State</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr class="row-open">
+            <td class="id">G1</td>
+            <td class="what">Land status and collecting legality not modeled</td>
+            <td>Hard filter before ranking — BLM claims, USFS designations, parcels. A target you cannot legally dig wastes a field trip, the scarcest resource here.</td>
+            <td class="st"><span class="chip" data-s="open">open · highest</span></td>
+          </tr>
+          <tr class="row-open">
+            <td class="id">G2</td>
+            <td class="what">Nothing penalizes already-worked ground</td>
+            <td>A tunable novelty term, so the same evidence stack answers &ldquo;where did they dig?&rdquo; or &ldquo;where didn&rsquo;t they?&rdquo;</td>
+            <td class="st"><span class="chip" data-s="open">open · high</span></td>
+          </tr>
+          <tr class="row-done">
+            <td class="id">G3</td>
+            <td class="what">Blind spots indistinguishable from empty ground</td>
+            <td>Ground-return density per cell, published with every negative result.</td>
+            <td class="st"><span class="chip" data-s="done">folded into spec</span></td>
+          </tr>
+          <tr class="row-next">
+            <td class="id">M1</td>
+            <td class="what">DTM filter chosen by judgment</td>
+            <td>Score SMRF vs PMF vs CSF parameter sweeps on recovery of known pits. Everything downstream inherits the DTM&rsquo;s losses, and unlike most of this, it is directly measurable.</td>
+            <td class="st"><span class="chip" data-s="active">phase A</span></td>
+          </tr>
+          <tr class="row-next">
+            <td class="id">C2</td>
+            <td class="what">Phase B uses the delivered DEM we rejected for phase A</td>
+            <td>Two-pass: reconnaissance on delivered DEM, re-process point cloud for top-ranked tiles only. Cheapest high-value upgrade in the project.</td>
+            <td class="st"><span class="chip" data-s="active">first upgrade</span></td>
+          </tr>
+          <tr class="row-next">
+            <td class="id">C5</td>
+            <td class="what">Only the 2023 acquisition is used</td>
+            <td>Difference the 2016/2018/2020/2023 DEMs to find <em>recent</em> digging — other collectors&rsquo; activity is itself evidence of a productive site.</td>
+            <td class="st"><span class="chip" data-s="active">first upgrade</span></td>
+          </tr>
+          <tr class="row-next">
+            <td class="id">M5</td>
+            <td class="what">Threshold transfer is assumed, not tested</td>
+            <td>Calibrate at Devil&rsquo;s Head, measure recall at Crystal Peak. Cheap either way: confidence rises sharply, or we learn something important early.</td>
+            <td class="st"><span class="chip" data-s="active">first upgrade</span></td>
+          </tr>
+          <tr class="row-later">
+            <td class="id">M3</td>
+            <td class="what">Ground truth is only 5–20 features</td>
+            <td>Georeference GLO plats, mineral survey plats, historical topo sheets. Does more for model quality than any algorithmic item — treat as first-class work, not preparation.</td>
+            <td class="st"><span class="chip" data-s="later">ongoing</span></td>
+          </tr>
+          <tr class="row-later">
+            <td class="id">C1</td>
+            <td class="what">Rule-based detection, hand-tuned thresholds</td>
+            <td>Supervised segmentation. Published transfer-learning work on historic mining pits means this need not start from zero labels.</td>
+            <td class="st"><span class="chip" data-s="later">needs labels</span></td>
+          </tr>
+          <tr class="row-later">
+            <td class="id">C3</td>
+            <td class="what">Overlay weights set by hand</td>
+            <td>Weights-of-evidence fit to outcomes. Blocked on field-adjudicated <em>negatives</em>, which are the hard ones to collect.</td>
+            <td class="st"><span class="chip" data-s="later">needs labels</span></td>
+          </tr>
+          <tr class="row-later">
+            <td class="id">C4</td>
+            <td class="what">Single-scale detection</td>
+            <td>Shape-aware and multi-scale: pits are circular, trenches linear, adits notch a slope.</td>
+            <td class="st"><span class="chip" data-s="later">deferred</span></td>
+          </tr>
+          <tr class="row-later">
+            <td class="id">C6</td>
+            <td class="what">Structure from DEM lineaments only</td>
+            <td>Mapped joint sets plus orientation statistics. If pocket localities cluster on a preferred orientation, that is a strong predictor and possibly publishable.</td>
+            <td class="st"><span class="chip" data-s="later">deferred</span></td>
+          </tr>
+          <tr class="row-later">
+            <td class="id">C7</td>
+            <td class="what">Imagery used as context only</td>
+            <td>Spectral clay-alteration detection. Marked low value on purpose: conifer canopy largely defeats it here.</td>
+            <td class="st"><span class="chip" data-s="later">low value</span></td>
+          </tr>
+          <tr class="row-later">
+            <td class="id">C8</td>
+            <td class="what">No geochemistry</td>
+            <td>Portable XRF soil sampling. Instrument access is the constraint, not method.</td>
+            <td class="st"><span class="chip" data-s="later">low value</span></td>
+          </tr>
+          <tr class="row-later">
+            <td class="id">C9 · C10</td>
+            <td class="what">No accessibility model; register has no history</td>
+            <td>Least-cost walk-in paths; versioned observations rather than mutable status, so overturned calls survive.</td>
+            <td class="st"><span class="chip" data-s="later">deferred</span></td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="sec">
+    <div class="sec-head">
+      <span class="sec-num">05 — Instruments</span>
+      <h2>What can and cannot detect a crystal pocket</h2>
+      <p>
+        Recorded so it is not rediscovered from scratch. Detecting topaz directly is the
+        intuitive first idea, and it does not work.
+      </p>
+    </div>
+
+    <div class="methods">
+      <div class="method" data-v="maybe">
+        <div class="method-h"><span class="method-n">Airborne lidar</span><span class="chip" data-s="done">in use</span></div>
+        <p>The whole basis of the project. Published work detects 1–2 m cache pits 0.3–0.6 m deep under canopy; a prospect pit with spoil is a stronger signal.</p>
+      </div>
+      <div class="method" data-v="maybe">
+        <div class="method-h"><span class="method-n">Gamma-ray spectrometry</span><span class="chip" data-s="later">field trial</span></div>
+        <p>The standard modern pegmatite tool, and hobbyist-accessible. Catch: Pikes Peak Granite is itself radioelement-rich, so absolute counts will not discriminate — Th/K and U/Th ratios are required.</p>
+      </div>
+      <div class="method" data-v="maybe">
+        <div class="method-h"><span class="method-n">Piezoelectric spectrometry</span><span class="chip" data-s="later">field trial</span></div>
+        <p>Responds to quartz; tested by GREENPEG on buried NYF pegmatites. The closest existing method to sensing a quartz-lined cavity directly.</p>
+      </div>
+      <div class="method" data-v="maybe">
+        <div class="method-h"><span class="method-n">Seismic refraction / MASW</span><span class="chip" data-s="later">field trial</span></div>
+        <p>Depth-to-bedrock. The direct test of the landslide hypothesis: does a suspected slide bench carry 2 m of colluvium or 15 m?</p>
+      </div>
+      <div class="method" data-v="no">
+        <div class="method-h"><span class="method-n">GPR</span><span class="chip" data-s="open">ruled out</span></div>
+        <p>Can image granite–pegmatite contacts and open voids a few metres in dry rock, but pockets are clay-filled — which kills the contrast and attenuates the signal. Confirmation tool, never a search tool.</p>
+      </div>
+      <div class="method" data-v="no">
+        <div class="method-h"><span class="method-n">ERT</span><span class="chip" data-s="open">ruled out</span></div>
+        <p>Images geometry, alteration, weathered zones. Not crystals.</p>
+      </div>
+      <div class="method" data-v="no">
+        <div class="method-h"><span class="method-n">Magnetometry</span><span class="chip" data-s="open">ruled out</span></div>
+        <p>Pegmatites are weakly magnetic. Maps host structure, not targets.</p>
+      </div>
+      <div class="method" data-v="no">
+        <div class="method-h"><span class="method-n">Ultrasound</span><span class="chip" data-s="open">ruled out</span></div>
+        <p>Not applicable at any useful depth.</p>
+      </div>
+    </div>
+  </section>
+
+  <footer class="foot">
+    <span>
+      Repo <code>~/github/pegmatite-prospector</code> · spec at
+      <code>docs/superpowers/specs/2026-07-27-pegmatite-prospector-design.md</code> ·
+      roadmap at <code>docs/roadmap.md</code> · ADR at <code>docs/decisions/0001-…</code>
+    </span>
+    <span>
+      Pocket dimensions attributed to Peacock (1945) are secondary and unverified — the paper is a
+      scanned image and its text could not be extracted. The landslide-burial account has no primary
+      evidence behind it and is not encoded as an assumption anywhere in the model.
+    </span>
+  </footer>
+
+</div>
+
+</body>
+</html>

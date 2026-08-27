@@ -1,0 +1,1197 @@
+<title>Topaz Point — Field Verification Plan</title>
+
+<style>
+  /* ============================================================
+     Extends docs/status.html. Same palette (Pikes Peak granite
+     mineralogy + USGS quad-sheet ink), same four semantic status
+     hues. Nothing here overrides that system; the additions are
+     the corridor map and the noise-cliff plot.
+     ============================================================ */
+  :root {
+    --ground:        #EDEEEB;
+    --panel:         #F7F8F6;
+    --panel-sunk:    #E4E6E2;
+    --ink:           #1C2321;
+    --ink-soft:      #4E5854;
+    --ink-faint:     #78827D;
+    --rule:          #D2D5CF;
+    --rule-strong:   #B4B9B1;
+
+    --accent:        #1F6F66;
+    --accent-deep:   #14524B;
+    --accent-wash:   #DCE8E5;
+
+    --sepia:         #6E5340;
+
+    --done:          #5C7A3F;
+    --done-wash:     #E3EAD8;
+    --active:        #B5762A;
+    --active-wash:   #F5E8D2;
+    --open:          #9E4A3C;
+    --open-wash:     #F3DFDA;
+    --later:         #7C837F;
+    --later-wash:    #E5E7E4;
+
+    --shadow: 0 1px 2px rgba(28,35,33,.06), 0 4px 14px rgba(28,35,33,.05);
+
+    --serif: ui-serif, Georgia, "Iowan Old Style", "Times New Roman", serif;
+    --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, "Helvetica Neue", sans-serif;
+    --mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --ground:      #121614;
+      --panel:       #1A201D;
+      --panel-sunk:  #0D110F;
+      --ink:         #E6EAE6;
+      --ink-soft:    #A8B2AC;
+      --ink-faint:   #77817B;
+      --rule:        #2A322E;
+      --rule-strong: #3C453F;
+      --accent:      #4FB3A6;
+      --accent-deep: #7FCFC4;
+      --accent-wash: #16302C;
+      --sepia:       #B08E75;
+      --done:        #93B26C;
+      --done-wash:   #1E2618;
+      --active:      #DFA85A;
+      --active-wash: #2E2214;
+      --open:        #D2705E;
+      --open-wash:   #2E1A16;
+      --later:       #8A928C;
+      --later-wash:  #1E2320;
+      --shadow: 0 1px 2px rgba(0,0,0,.4), 0 4px 16px rgba(0,0,0,.3);
+    }
+  }
+
+  :root[data-theme="dark"] {
+    --ground:      #121614;
+    --panel:       #1A201D;
+    --panel-sunk:  #0D110F;
+    --ink:         #E6EAE6;
+    --ink-soft:    #A8B2AC;
+    --ink-faint:   #77817B;
+    --rule:        #2A322E;
+    --rule-strong: #3C453F;
+    --accent:      #4FB3A6;
+    --accent-deep: #7FCFC4;
+    --accent-wash: #16302C;
+    --sepia:       #B08E75;
+    --done:        #93B26C;
+    --done-wash:   #1E2618;
+    --active:      #DFA85A;
+    --active-wash: #2E2214;
+    --open:        #D2705E;
+    --open-wash:   #2E1A16;
+    --later:       #8A928C;
+    --later-wash:  #1E2320;
+    --shadow: 0 1px 2px rgba(0,0,0,.4), 0 4px 16px rgba(0,0,0,.3);
+  }
+
+  :root[data-theme="light"] {
+    --ground:      #EDEEEB;
+    --panel:       #F7F8F6;
+    --panel-sunk:  #E4E6E2;
+    --ink:         #1C2321;
+    --ink-soft:    #4E5854;
+    --ink-faint:   #78827D;
+    --rule:        #D2D5CF;
+    --rule-strong: #B4B9B1;
+    --accent:      #1F6F66;
+    --accent-deep: #14524B;
+    --accent-wash: #DCE8E5;
+    --sepia:       #6E5340;
+    --done:        #5C7A3F;
+    --done-wash:   #E3EAD8;
+    --active:      #B5762A;
+    --active-wash: #F5E8D2;
+    --open:        #9E4A3C;
+    --open-wash:   #F3DFDA;
+    --later:       #7C837F;
+    --later-wash:  #E5E7E4;
+    --shadow: 0 1px 2px rgba(28,35,33,.06), 0 4px 14px rgba(28,35,33,.05);
+  }
+
+  *, *::before, *::after { box-sizing: border-box; }
+
+  body {
+    margin: 0;
+    background: var(--ground);
+    color: var(--ink);
+    font-family: var(--sans);
+    font-size: 16px;
+    line-height: 1.6;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  .wrap {
+    max-width: 1120px;
+    margin: 0 auto;
+    padding: 0 24px 96px;
+    display: flex;
+    flex-direction: column;
+    gap: 56px;
+  }
+
+  a { color: var(--accent); text-decoration-thickness: 1px; text-underline-offset: 2px; }
+  a:focus-visible, summary:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 3px;
+    border-radius: 2px;
+  }
+
+  /* ---------- masthead ---------- */
+
+  .masthead { padding-top: 56px; display: flex; flex-direction: column; gap: 20px; }
+  .eyebrow {
+    font-family: var(--mono); font-size: 11px; letter-spacing: .14em;
+    text-transform: uppercase; color: var(--ink-faint);
+    display: flex; flex-wrap: wrap; gap: 10px; align-items: center;
+  }
+  .eyebrow-mark { width: 26px; height: 1px; background: var(--rule-strong); }
+  .masthead h1 {
+    font-family: var(--serif); font-weight: 500;
+    font-size: clamp(30px, 4.6vw, 46px); line-height: 1.1;
+    letter-spacing: -.015em; margin: 0; text-wrap: balance;
+  }
+  .masthead h1 em { font-style: italic; color: var(--accent); }
+  .standfirst { font-size: 17px; color: var(--ink-soft); max-width: 62ch; margin: 0; }
+
+  /* ---------- facts strip ---------- */
+
+  .facts {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+    gap: 1px; background: var(--rule);
+    border: 1px solid var(--rule); border-radius: 3px; overflow: hidden;
+  }
+  .fact { background: var(--panel); padding: 14px 16px; }
+  .fact-k {
+    font-family: var(--mono); font-size: 10px; letter-spacing: .1em;
+    text-transform: uppercase; color: var(--ink-faint); display: block; margin-bottom: 5px;
+  }
+  .fact-v { font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .fact-v small { display: block; font-weight: 400; font-size: 12.5px; color: var(--ink-soft); }
+
+  /* ---------- sections ---------- */
+
+  .sec { display: flex; flex-direction: column; gap: 22px; }
+  .sec > header { display: flex; flex-direction: column; gap: 8px; }
+  .sec h2 {
+    font-family: var(--serif); font-weight: 500; font-size: clamp(21px, 2.6vw, 28px);
+    line-height: 1.2; margin: 0; letter-spacing: -.01em; text-wrap: balance;
+  }
+  .sec h3 {
+    font-family: var(--sans); font-weight: 650; font-size: 15px;
+    margin: 0; letter-spacing: -.005em;
+  }
+  .lede { color: var(--ink-soft); max-width: 68ch; margin: 0; }
+  .sec p { margin: 0; max-width: 70ch; }
+  .rule-top { border-top: 1px solid var(--rule); padding-top: 26px; }
+
+  .chip {
+    display: inline-block; font-family: var(--mono); font-size: 10px;
+    letter-spacing: .08em; text-transform: uppercase; padding: 2px 7px;
+    border: 1px solid; border-radius: 2px; vertical-align: 2px; white-space: nowrap;
+  }
+  .chip[data-s="done"]   { background: var(--done-wash);   color: var(--done);   border-color: var(--done); }
+  .chip[data-s="active"] { background: var(--active-wash); color: var(--active); border-color: var(--active); }
+  .chip[data-s="open"]   { background: var(--open-wash);   color: var(--open);   border-color: var(--open); }
+  .chip[data-s="later"]  { background: var(--later-wash);  color: var(--later);  border-color: var(--rule-strong); }
+
+  /* ---------- pipeline ---------- */
+
+  .pipe { display: grid; grid-template-columns: repeat(auto-fit, minmax(148px, 1fr)); gap: 10px; }
+  .pnode {
+    background: var(--panel); border: 1px solid var(--rule);
+    border-top: 3px solid var(--rule-strong);
+    border-radius: 3px; padding: 12px 13px; display: flex; flex-direction: column; gap: 6px;
+  }
+  .pnode[data-st="built"]    { border-top-color: var(--done); }
+  .pnode[data-st="next"]     { border-top-color: var(--active); }
+  .pnode[data-st="missing"]  { border-top-color: var(--open); }
+  .pnode[data-st="deferred"] { border-top-color: var(--later); opacity: .8; }
+  .pnode-n { font-family: var(--mono); font-size: 12.5px; font-weight: 600; }
+  .pnode-d { font-size: 12.5px; color: var(--ink-soft); line-height: 1.45; }
+
+  .legend {
+    display: flex; flex-wrap: wrap; gap: 16px;
+    font-family: var(--mono); font-size: 10.5px; letter-spacing: .07em;
+    text-transform: uppercase; color: var(--ink-faint);
+  }
+  .legend i { display: inline-block; width: 18px; height: 3px; margin-right: 6px; vertical-align: 3px; }
+
+  /* ---------- corridor map ---------- */
+
+  .maprow { display: grid; grid-template-columns: minmax(240px, 340px) 1fr; gap: 28px; align-items: start; }
+  @media (max-width: 720px) { .maprow { grid-template-columns: 1fr; } }
+  .mapbox {
+    background: var(--panel); border: 1px solid var(--rule); border-radius: 3px;
+    padding: 14px; box-shadow: var(--shadow);
+  }
+  .mapbox svg { display: block; width: 100%; height: auto; }
+  .mapcap {
+    font-family: var(--mono); font-size: 10.5px; letter-spacing: .07em;
+    text-transform: uppercase; color: var(--ink-faint); margin-top: 10px;
+    padding-top: 10px; border-top: 1px solid var(--rule);
+  }
+  .mapnotes { display: flex; flex-direction: column; gap: 16px; }
+
+  /* ---------- tables ---------- */
+
+  .tscroll { overflow-x: auto; border: 1px solid var(--rule); border-radius: 3px; }
+  table { border-collapse: collapse; width: 100%; font-size: 13.5px; background: var(--panel); }
+  th, td { text-align: left; padding: 9px 12px; border-bottom: 1px solid var(--rule); vertical-align: top; }
+  th {
+    font-family: var(--mono); font-size: 10px; letter-spacing: .09em;
+    text-transform: uppercase; color: var(--ink-faint); background: var(--panel-sunk);
+    white-space: nowrap;
+  }
+  tbody tr:last-child td { border-bottom: none; }
+  td.num { font-variant-numeric: tabular-nums; white-space: nowrap; }
+  code {
+    font-family: var(--mono); font-size: .89em;
+    background: var(--panel-sunk); padding: 1px 4px; border-radius: 2px;
+  }
+
+  /* ---------- traps ---------- */
+
+  .traps { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 12px; }
+  .trap {
+    background: var(--panel); border: 1px solid var(--rule);
+    border-left: 3px solid var(--open); border-radius: 3px;
+    padding: 13px 15px; display: flex; flex-direction: column; gap: 7px;
+  }
+  .trap-h { font-weight: 650; font-size: 13.5px; }
+  .trap-b { font-size: 13px; color: var(--ink-soft); line-height: 1.5; }
+  .trap-f {
+    font-family: var(--mono); font-size: 10.5px; color: var(--accent);
+    letter-spacing: .04em; padding-top: 7px; border-top: 1px solid var(--rule);
+  }
+
+  /* ---------- noise cliff plot ---------- */
+
+  .cliff { display: flex; flex-direction: column; gap: 3px; }
+  .crow { display: grid; grid-template-columns: 62px 1fr 88px; gap: 12px; align-items: center; }
+  .crow-k { font-family: var(--mono); font-size: 12px; font-variant-numeric: tabular-nums; color: var(--ink-soft); }
+  .cbars { display: flex; flex-direction: column; gap: 3px; }
+  .cbar { height: 11px; background: var(--panel-sunk); border-radius: 1px; overflow: hidden; }
+  .cbar i { display: block; height: 100%; }
+  .cbar-recall i { background: var(--accent); }
+  .cbar-false i { background: var(--open); }
+  .crow-v { font-family: var(--mono); font-size: 11.5px; font-variant-numeric: tabular-nums; color: var(--ink-soft); }
+  .cliffline { border-top: 1px dashed var(--open); margin: 4px 0; position: relative; }
+  .cliffline span {
+    position: absolute; right: 0; top: -8px; background: var(--ground);
+    padding: 0 6px; font-family: var(--mono); font-size: 10px;
+    letter-spacing: .07em; text-transform: uppercase; color: var(--open);
+  }
+
+  /* ---------- field card ---------- */
+
+  .card {
+    background: var(--panel); border: 1px solid var(--rule-strong); border-radius: 3px;
+    padding: 0; overflow: hidden; max-width: 460px; box-shadow: var(--shadow);
+  }
+  .card-h {
+    background: var(--panel-sunk); padding: 10px 15px;
+    border-bottom: 1px solid var(--rule-strong);
+    display: flex; justify-content: space-between; align-items: baseline; gap: 10px;
+  }
+  .card-id { font-family: var(--mono); font-size: 13px; font-weight: 700; }
+  .card-b { padding: 14px 15px; display: flex; flex-direction: column; gap: 11px; }
+  .card-claim {
+    font-family: var(--serif); font-size: 15.5px; line-height: 1.45;
+    padding-bottom: 11px; border-bottom: 1px solid var(--rule);
+  }
+  .card-kv { display: grid; grid-template-columns: auto 1fr; gap: 4px 14px; font-size: 12.5px; }
+  .card-kv dt { font-family: var(--mono); font-size: 10.5px; letter-spacing: .06em; text-transform: uppercase; color: var(--ink-faint); padding-top: 2px; }
+  .card-kv dd { margin: 0; font-variant-numeric: tabular-nums; }
+  .card-found {
+    border-top: 1px dashed var(--rule-strong); padding-top: 11px;
+    display: flex; flex-direction: column; gap: 7px;
+  }
+  .card-found strong { font-size: 11px; font-family: var(--mono); letter-spacing: .09em; text-transform: uppercase; color: var(--ink-faint); }
+  .tickrow { display: flex; flex-wrap: wrap; gap: 8px; font-size: 12.5px; }
+  .tick { display: flex; align-items: center; gap: 5px; }
+  .tick b { display: inline-block; width: 11px; height: 11px; border: 1px solid var(--rule-strong); border-radius: 1px; background: var(--ground); }
+
+  /* ---------- roadmap ---------- */
+
+  .steps { display: flex; flex-direction: column; gap: 0; }
+  .step {
+    display: grid; grid-template-columns: 30px 1fr; gap: 16px;
+    padding: 16px 0; border-bottom: 1px solid var(--rule);
+  }
+  .step:last-child { border-bottom: none; }
+  .step-n {
+    font-family: var(--mono); font-size: 12px; font-weight: 700;
+    color: var(--ink-faint); padding-top: 2px; font-variant-numeric: tabular-nums;
+  }
+  .step-body { display: flex; flex-direction: column; gap: 7px; }
+  .step-h { display: flex; flex-wrap: wrap; gap: 9px; align-items: baseline; }
+  .step-d { font-size: 13.5px; color: var(--ink-soft); max-width: 74ch; }
+  .step-m {
+    font-family: var(--mono); font-size: 11px; color: var(--ink-faint);
+    letter-spacing: .04em;
+  }
+  .gate {
+    background: var(--open-wash); border: 1px solid var(--open); border-radius: 3px;
+    padding: 13px 16px; display: flex; flex-direction: column; gap: 6px;
+  }
+  .gate-h {
+    font-family: var(--mono); font-size: 10.5px; letter-spacing: .1em;
+    text-transform: uppercase; color: var(--open); font-weight: 700;
+  }
+  .gate-b { font-size: 13.5px; color: var(--ink); max-width: 72ch; }
+
+  /* ---------- callout ---------- */
+
+  .note {
+    background: var(--accent-wash); border-left: 3px solid var(--accent);
+    border-radius: 0 3px 3px 0; padding: 14px 17px;
+    display: flex; flex-direction: column; gap: 7px;
+  }
+  .note-h { font-weight: 650; font-size: 14px; }
+  .note p { font-size: 13.5px; }
+
+  .foot {
+    border-top: 1px solid var(--rule); padding-top: 20px;
+    font-family: var(--mono); font-size: 11px; color: var(--ink-faint);
+    display: flex; flex-wrap: wrap; gap: 8px 22px;
+  }
+</style>
+
+<div class="wrap">
+
+  <header class="masthead">
+    <div class="eyebrow">
+      <span>Pegmatite Prospector</span><i class="eyebrow-mark"></i>
+      <span>Topaz Point corridor</span><i class="eyebrow-mark"></i>
+      <span>Plan 1 merged &mdash; <code>main</code> at bab1e7e</span>
+    </div>
+    <h1>The detector has touched real ground. It is <em>not yet the check we needed</em></h1>
+    <p class="standfirst">
+      The network layer is built and the pipeline runs end to end: live tile discovery, a DEM
+      streamed by byte range, the unmodified detector, georeferenced candidates. The corridor
+      resolves to exactly the geometry the design predicted. But the check meant to prove the
+      detector works could not do so &mdash; and the reason is worth reading.
+    </p>
+  </header>
+
+  <div class="facts">
+    <div class="fact">
+      <span class="fact-k">Test suite</span>
+      <span class="fact-v">171 green<small>from a 70 baseline</small></span>
+    </div>
+    <div class="fact">
+      <span class="fact-k">Network layer</span>
+      <span class="fact-v">6 adapters<small><code>sources/</code> built</small></span>
+    </div>
+    <div class="fact">
+      <span class="fact-k">Defects found</span>
+      <span class="fact-v">15<small>all from the plan</small></span>
+    </div>
+    <div class="fact">
+      <span class="fact-k">Corridor</span>
+      <span class="fact-v">9.3 km&sup2;<small>18 tiles, 2.31 GB &mdash; measured</small></span>
+    </div>
+    <div class="fact">
+      <span class="fact-k">Anchor</span>
+      <span class="fact-v">8,809 ft<small>39.25777, &minus;105.11916</small></span>
+    </div>
+    <div class="fact">
+      <span class="fact-k">Exit gate</span>
+      <span class="fact-v">Unargued<small>roadmap G6</small></span>
+    </div>
+  </div>
+
+  <!-- ============ THE PLAIN VERSION ============ -->
+  <section class="sec rule-top">
+    <header>
+      <h2>The plain version</h2>
+    </header>
+    <p>
+      The detector looks for a small hole with a pile of dirt beside it. That pairing is the whole
+      trick: nature digs holes &mdash; trees fall over, boulders rot out hollows &mdash; but nature
+      does not dig a hole and stack the spoil neatly next to it. A person does.
+    </p>
+    <p>
+      What is missing is everything between the internet and that detector. Today the code cannot
+      download a file, read a raster, or write a map. It is a brain with no hands. The work ahead is
+      hands, a height map good enough to see a 30&nbsp;cm dip, and something you can carry into the
+      woods.
+    </p>
+    <div class="note">
+      <span class="note-h">The one finding that reshaped the plan</span>
+      <p>
+        There are <strong>no recorded workings within 5&nbsp;km of Topaz Point</strong>. So we cannot
+        grade the detector against a list &mdash; instead <strong>you become the list</strong>. You
+        walk defined strips of ground exhaustively and record everything you find, flagged or not.
+        That is the only way to measure what the detector <em>missed</em>, and it is a measurement no
+        database in existence can give us here.
+      </p>
+    </div>
+  </section>
+
+  <!-- ============ WHERE WE ARE ============ -->
+  <section class="sec rule-top">
+    <header>
+      <h2>Where the pipeline actually stands</h2>
+      <p class="lede">
+        Layered so the network and the maths never touch. Two of eight stages exist.
+      </p>
+    </header>
+    <div class="pipe">
+      <div class="pnode" data-st="built">
+        <span class="pnode-n">sources/</span>
+        <span class="pnode-d">Six modules: <code>crs</code>, <code>http</code>, <code>tnm</code>, <code>roads</code>, <code>usmin</code>, <code>dem</code>. The only layer that does I/O. <code>lidar</code> and <code>landstatus</code> wait for their consumers.</span>
+        <span><span class="chip" data-s="done">built</span></span>
+      </div>
+      <div class="pnode" data-st="built">
+        <span class="pnode-n">aoi/</span>
+        <span class="pnode-d">Corridor derivation and the 1 km tile grid. Pure geometry &mdash; imports only <code>math</code>.</span>
+        <span><span class="chip" data-s="done">built</span></span>
+      </div>
+      <div class="pnode" data-st="built">
+        <span class="pnode-n">scripts/</span>
+        <span class="pnode-d">The download gate and the desk sanity check. Both run against live services; the gate fetches nothing.</span>
+        <span><span class="chip" data-s="done">built</span></span>
+      </div>
+      <div class="pnode" data-st="next">
+        <span class="pnode-n">DTM (SMRF)</span>
+        <span class="pnode-d">Our own ground reclassification at 0.5 m. USGS class 2 is not trusted &mdash; standard filters smooth away the signal.</span>
+        <span><span class="chip" data-s="active">next</span></span>
+      </div>
+      <div class="pnode" data-st="built">
+        <span class="pnode-n">terrain/</span>
+        <span class="pnode-d">Local relief, slope, curvature, hillshade. Pure functions, array in, array out.</span>
+        <span><span class="chip" data-s="done">built</span></span>
+      </div>
+      <div class="pnode" data-st="built">
+        <span class="pnode-n">detect/</span>
+        <span class="pnode-d">Depressions, morphometry, pit&ndash;spoil pairing, coverage confidence, candidate assembly.</span>
+        <span><span class="chip" data-s="done">built</span></span>
+      </div>
+      <div class="pnode" data-st="missing">
+        <span class="pnode-n">landstatus/</span>
+        <span class="pnode-d">Categorical <code>collect_status</code>. Attributes targets after detection &mdash; never masks before it.</span>
+        <span><span class="chip" data-s="open">specced</span></span>
+      </div>
+      <div class="pnode" data-st="missing">
+        <span class="pnode-n">targets/</span>
+        <span class="pnode-d">The register. A GeoPackage that outlives every other part of the system.</span>
+        <span><span class="chip" data-s="open">not started</span></span>
+      </div>
+      <div class="pnode" data-st="missing">
+        <span class="pnode-n">fieldkit/</span>
+        <span class="pnode-d">GPX waypoints, printed prediction cards, transect recording sheets. New for this plan.</span>
+        <span><span class="chip" data-s="open">new</span></span>
+      </div>
+      <div class="pnode" data-st="deferred">
+        <span class="pnode-n">evidence/ + rank/</span>
+        <span class="pnode-d">Weighted geological overlay. Deliberately deferred &mdash; this trip tests the detector, not the prospectivity model.</span>
+        <span><span class="chip" data-s="later">deferred</span></span>
+      </div>
+    </div>
+    <div class="legend">
+      <span><i style="background:var(--done)"></i>built &amp; tested</span>
+      <span><i style="background:var(--active)"></i>next up</span>
+      <span><i style="background:var(--open)"></i>missing</span>
+      <span><i style="background:var(--later)"></i>deferred on purpose</span>
+    </div>
+  </section>
+
+  <!-- ============ THE CORRIDOR ============ -->
+  <section class="sec rule-top">
+    <header>
+      <h2>The corridor</h2>
+      <p class="lede">
+        Real geometry, pulled from the USFS road service this session. Every candidate is within a
+        short walk of the vehicle by construction &mdash; which is why a road buffer beats a box.
+      </p>
+    </header>
+    <div class="maprow">
+      <div class="mapbox">
+        <svg viewBox="-460 -2030 2220 4740" role="img"
+             aria-label="Plan view of the Rampart Range Road corridor around Topaz Point, showing the 400 metre collection buffer, the road centreline, side roads, and an example survey transect at true scale.">
+          <!-- 400 m buffer, drawn as an 800 m wide stroke on the centreline -->
+          <polyline fill="none" stroke="var(--accent-wash)" stroke-width="800"
+                    stroke-linecap="round" stroke-linejoin="round"
+                    points="1282,2192 1128,2241 927,2234 737,2079 673,1815 434,1268 153,1017 125,589 67,90 236,-107 270,-200 186,-292 197,-411 222,-513 178,-678 143,-721 189,-694 328,-416 422,-398 465,-633 489,-831 549,-910 705,-1141 810,-1218 791,-1335 858,-1415 809,-1485 750,-1563"/>
+          <!-- Devils Head campground & trailhead roads: collecting excluded -->
+          <polyline fill="none" stroke="var(--open)" stroke-width="26" opacity=".55"
+                    stroke-linecap="round" stroke-linejoin="round"
+                    points="982,-1977 1049,-1947 1139,-1881 1195,-1822 1200,-1796 1201,-1732 1196,-1673 1195,-1605 1156,-1576 1167,-1557 1210,-1547 1215,-1514 1222,-1464 1204,-1424 1221,-1399 1233,-1370 1213,-1317 1229,-1289 1239,-1330"/>
+          <polyline fill="none" stroke="var(--open)" stroke-width="26" opacity=".55"
+                    stroke-linecap="round" stroke-linejoin="round"
+                    points="1210,-1413 1245,-1437 1289,-1435 1342,-1418 1385,-1405 1367,-1391 1349,-1377 1380,-1363 1435,-1377 1501,-1381 1546,-1372 1560,-1384 1524,-1388"/>
+          <!-- FSR 300 centreline -->
+          <polyline fill="none" stroke="var(--sepia)" stroke-width="30"
+                    stroke-linecap="round" stroke-linejoin="round"
+                    points="1282,2192 1128,2241 927,2234 737,2079 673,1815 434,1268 153,1017 125,589 67,90 236,-107 270,-200 186,-292 197,-411 222,-513 178,-678 143,-721 189,-694 328,-416 422,-398 465,-633 489,-831 549,-910 705,-1141 810,-1218 791,-1335 858,-1415 809,-1485 750,-1563"/>
+          <!-- Topaz Point PG spur -->
+          <polyline fill="none" stroke="var(--active)" stroke-width="24"
+                    stroke-linecap="round" stroke-linejoin="round"
+                    points="156,-29 166,-51 181,-70 201,-90 223,-104"/>
+          <!-- example transect, true scale: 250 x 100 m = 2.5 ha -->
+          <rect x="-60" y="-140" width="250" height="100"
+                fill="none" stroke="var(--accent)" stroke-width="14" stroke-dasharray="34 24"/>
+          <!-- Topaz Point anchor -->
+          <circle cx="0" cy="0" r="62" fill="var(--panel)" stroke="var(--accent-deep)" stroke-width="22"/>
+          <circle cx="0" cy="0" r="16" fill="var(--accent-deep)"/>
+          <!-- labels -->
+          <g font-family="ui-monospace, Menlo, monospace" font-size="112" fill="var(--ink-soft)">
+            <text x="150" y="60">Topaz Point</text>
+            <text x="900" y="-1690" fill="var(--open)">Devils Head CG</text>
+            <text x="600" y="1500">FSR 300</text>
+          </g>
+          <!-- scale bar: 1 km -->
+          <g stroke="var(--ink-faint)" stroke-width="18">
+            <line x1="-360" y1="2560" x2="640" y2="2560"/>
+            <line x1="-360" y1="2510" x2="-360" y2="2610"/>
+            <line x1="640" y1="2510" x2="640" y2="2610"/>
+          </g>
+          <text x="-360" y="2450" font-family="ui-monospace, Menlo, monospace"
+                font-size="112" fill="var(--ink-faint)">1 km</text>
+          <!-- north arrow -->
+          <g stroke="var(--ink-faint)" stroke-width="18" fill="none">
+            <line x1="1620" y1="-1780" x2="1620" y2="-1500"/>
+            <polyline points="1550,-1700 1620,-1800 1690,-1700"/>
+          </g>
+          <text x="1560" y="-1380" font-family="ui-monospace, Menlo, monospace"
+                font-size="112" fill="var(--ink-faint)">N</text>
+        </svg>
+        <div class="mapcap">
+          FSR 300 &plusmn;3 km &middot; 400 m buffer &middot; 479 real vertices &middot; gate verified
+        </div>
+      </div>
+      <div class="mapnotes">
+        <div>
+          <h3>Why a road buffer, not a box</h3>
+          <p style="font-size:13.5px;color:var(--ink-soft);margin-top:6px">
+            A box of equal reach downloads far more tile and puts half its candidates an hour's
+            bushwhack from the car. The buffer makes reachability structural rather than something
+            you sort for afterwards. This is roadmap <strong>C9</strong> (accessibility) in its cheap
+            form.
+          </p>
+        </div>
+        <div class="tscroll">
+          <table>
+            <thead><tr><th>Corridor</th><th class="num">Extent</th><th class="num">Area</th><th class="num">Tiles</th><th class="num">Size</th></tr></thead>
+            <tbody>
+              <tr><td>&plusmn;1 km, 400 m</td><td class="num">1.0 &times; 2.6 km</td><td class="num">2.6 km&sup2;</td><td class="num">8</td><td class="num">~1.02 GB</td></tr>
+              <tr><td>&plusmn;2 km, 400 m</td><td class="num">1.4 &times; 3.6 km</td><td class="num">5.0 km&sup2;</td><td class="num">8</td><td class="num">~1.02 GB</td></tr>
+              <tr><td><strong>&plusmn;3 km, 400 m</strong></td><td class="num">2.0 &times; 4.6 km</td><td class="num">9.3 km&sup2;</td><td class="num">18</td><td class="num"><strong>2.31 GB</strong></td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p style="font-size:13.5px;color:var(--ink-soft)">
+          <strong>&plusmn;3 km, now measured rather than estimated.</strong> The gate reports
+          <strong>2.31 GB</strong>, not the 1.35 GB an earlier estimate assumed: real D23 tiles average
+          <strong>128 MB</strong>, not 75. Download is still not the constraint against 163 GB free.
+          The corridor geometry came back at exactly 2.0 &times; 4.6 km / 9.3 km&sup2; / 18 cells,
+          matching the design's hand-computed figure.
+        </p>
+        <div class="note">
+          <span class="note-h">The download stays gated</span>
+          <p>
+            Corridor &rarr; tile list &rarr; <strong>report count and GB, wait for your approval</strong>
+            &rarr; fetch. Per ADR 0001. This project can generate a terabyte by accident; the gate is
+            the thing that stops it.
+          </p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ THE TRIP ============ -->
+  <section class="sec rule-top">
+    <header>
+      <h2>Why transects, and not a scatter of waypoints</h2>
+      <p class="lede">
+        A pin-hopping walk can only ever tell you which guesses were wrong. It cannot tell you what
+        the detector never saw.
+      </p>
+    </header>
+    <div class="pipe" style="grid-template-columns:repeat(auto-fit,minmax(230px,1fr))">
+      <div class="pnode" data-st="built">
+        <span class="pnode-n">Specificity</span>
+        <span class="pnode-d">Of the candidates flagged inside the strip, how many are genuine workings? Visiting only flagged points measures this.</span>
+      </div>
+      <div class="pnode" data-st="next">
+        <span class="pnode-n">Recall</span>
+        <span class="pnode-d">Of the workings actually in the strip, how many did it flag? This needs you to cover ground the detector had <em>no opinion about</em>.</span>
+      </div>
+      <div class="pnode" data-st="missing">
+        <span class="pnode-n">Negatives</span>
+        <span class="pnode-d">A flagged point that turns out to be a treefall hollow. Roadmap C3 says negatives are the hard half to obtain &mdash; this generates them for free.</span>
+      </div>
+    </div>
+    <p>
+      So: <strong>3&ndash;4 strips totalling 5&ndash;10 hectares</strong>, which is a realistic day of
+      careful searching in conifer forest. Each strip gets its full candidate list plus a blank
+      recording sheet. You walk the whole strip. Waypoints outside the strips still ship, but they
+      are extra &mdash; not the experiment.
+    </p>
+    <p>
+      Topaz Point earns this because people have dug there for 140 years. The ground truth is not in
+      a database; it is underfoot, and you are about to go stand on it.
+    </p>
+  </section>
+
+  <!-- ============ THE ARTIFACT ============ -->
+  <section class="sec rule-top">
+    <header>
+      <h2>What you carry: a falsifiable claim, not a dot</h2>
+      <p class="lede">
+        Three files from one run &mdash; <code>targets.gpkg</code> for the record,
+        <code>field.gpx</code> for your phone, and printed cards. The card is the instrument.
+      </p>
+    </header>
+    <div class="maprow" style="grid-template-columns:minmax(280px,460px) 1fr">
+      <div class="card">
+        <div class="card-h">
+          <span class="card-id">TP&ndash;014</span>
+          <span class="chip" data-s="done">rank 3 / 41</span>
+        </div>
+        <div class="card-b">
+          <p class="card-claim">
+            A pit about <strong>2.4 m</strong> across and <strong>0.35 m</strong> deep, with a spoil
+            heap roughly <strong>0.5 m</strong> high about <strong>6 m to the north-east</strong>.
+          </p>
+          <dl class="card-kv">
+            <dt>Position</dt><dd>13S 486 214 E&ensp;4 344 878 N</dd>
+            <dt>Find aid</dt><dd>18 m NW of the road cut, uphill side</dd>
+            <dt>Ground slope</dt><dd>12&deg;</dd>
+            <dt>Confidence</dt><dd>0.81 &mdash; good ground returns</dd>
+            <dt>Paired</dt><dd>yes &mdash; volume ratio 2.9</dd>
+            <dt>Status</dt><dd>open &mdash; NFS, casual collecting</dd>
+          </dl>
+          <div class="card-found">
+            <strong>What I actually found</strong>
+            <div class="tickrow">
+              <span class="tick"><b></b> pit as described</span>
+              <span class="tick"><b></b> pit, no spoil</span>
+              <span class="tick"><b></b> treefall</span>
+              <span class="tick"><b></b> boulder hollow</span>
+              <span class="tick"><b></b> nothing</span>
+            </div>
+            <div class="tickrow">
+              <span class="tick"><b></b> spoil on wrong side</span>
+              <span class="tick"><b></b> worked recently</span>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="mapnotes">
+        <div>
+          <h3>The GPS problem, and the fix</h3>
+          <p style="font-size:13.5px;color:var(--ink-soft);margin-top:6px">
+            Under conifer canopy a phone is roughly <strong>&plusmn;5 m</strong>. The target is 2 m
+            across. A bare coordinate can put you standing on the thing without knowing it. So every
+            card carries a <strong>local find aid</strong> &mdash; bearing and distance from something
+            unambiguous. Coordinates get you inside 10 m; the card closes the gap.
+          </p>
+        </div>
+        <div>
+          <h3>Why a prediction beats a pin</h3>
+          <p style="font-size:13.5px;color:var(--ink-soft);margin-top:6px">
+            &ldquo;Look here&rdquo; cannot be wrong. &ldquo;A 2.4 m pit with spoil to the north-east&rdquo;
+            can be, and that is the point. <em>Spoil on the wrong side</em> is a far more useful
+            observation than <em>nothing here</em> &mdash; it says the pairing logic reached, but the
+            geometry model is off.
+          </p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+
+  <!-- ============ WHAT THE GATE SAID ============ -->
+  <section class="sec rule-top">
+    <header>
+      <h2>What the gate actually said</h2>
+      <p class="lede">
+        The desk check ran the unmodified detector against already-mapped mine features on a
+        streamed DEM. Read the counts first, then read why they are the wrong thing to read.
+      </p>
+    </header>
+
+    <div class="facts">
+      <div class="fact"><span class="fact-k">Features tested</span><span class="fact-v">11<small>USMIN, Dakan Mtn + Devils Head</small></span></div>
+      <div class="fact"><span class="fact-k">Produced candidates</span><span class="fact-v">8<small>nearest 8.6&ndash;166 m</small></span></div>
+      <div class="fact"><span class="fact-k">No detection</span><span class="fact-v">3<small>and that is fine</small></span></div>
+      <div class="fact"><span class="fact-k">Exceptions</span><span class="fact-v">0<small>clean run</small></span></div>
+    </div>
+
+    <div class="note">
+      <span class="note-h">The counts mislead, and the reason is structural</span>
+      <p>
+        <code>max_diameter_m</code> is <strong>30 m</strong>. The mapped features are open pit mines
+        and quarries <strong>over 100 m across</strong>. The detector is therefore configured to
+        <em>reject</em> every one of them &mdash; so zero candidates at a mapped mine would have been
+        <strong>correct behaviour</strong>, not evidence of a fault, and the eight hits are not
+        evidence it finds mines.
+      </p>
+    </div>
+
+    <h3>What it actually found, which is more interesting</h3>
+    <div class="tscroll">
+      <table>
+        <thead><tr><th>Distance from mapped point</th><th class="num">Diameter</th><th class="num">Depth</th><th>Paired with spoil</th></tr></thead>
+        <tbody>
+          <tr><td>11.6 m</td><td class="num">5.8 m</td><td class="num">0.71 m</td><td>yes</td></tr>
+          <tr><td>63.8 m</td><td class="num">3.0 m</td><td class="num">0.59 m</td><td>yes</td></tr>
+          <tr><td>68.6 m</td><td class="num">5.8 m</td><td class="num">0.49 m</td><td>yes</td></tr>
+          <tr><td>84.2 m</td><td class="num">2.8 m</td><td class="num">0.48 m</td><td>no</td></tr>
+          <tr><td>138.6 m</td><td class="num">2.0 m</td><td class="num">0.32 m</td><td>no</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p style="font-size:13.5px;color:var(--ink-soft)">
+      Two to six metres across, a quarter to three-quarters of a metre deep, several with a paired
+      spoil heap. That is <strong>exactly the 1&ndash;3 m hand-dug-pit class the detector was tuned
+      for</strong> &mdash; and the first time the pit&ndash;spoil discriminator has fired on real
+      terrain. It is also not the mapped features. Only <strong>4 of 11</strong> hits sit within
+      USMIN's own &plusmn;12&ndash;40 m positional error; the rest are unrelated depressions that
+      merely fall inside the 300 m search window.
+    </p>
+
+    <div class="gate">
+      <span class="gate-h">The honest verdict</span>
+      <span class="gate-b">
+        <strong>What this establishes:</strong> the pipeline works end to end on real data &mdash;
+        live discovery, byte-range DEM streaming, the unmodified detector, georeferenced output
+        &mdash; and the candidates it emits are plausible and correctly scaled.
+        <br><br>
+        <strong>What it does not establish:</strong> anything about recall. The phase (a) exit gate
+        remains <strong>unargued</strong>, recorded as roadmap <strong>G6</strong>. A meaningful
+        mapped-feature check needs features inside the 1&ndash;30 m window &mdash; USMIN
+        &ldquo;Prospect Pit&rdquo;, of which only <strong>9</strong> exist in a 55 &times; 44 km box.
+        Plan 2 must not cite this run as evidence the detector recovers known workings.
+      </span>
+    </div>
+  </section>
+
+  <!-- ============ RECON FINDINGS ============ -->
+  <section class="sec rule-top">
+    <header>
+      <h2>What the reconnaissance turned up</h2>
+      <p class="lede">
+        Every endpoint below was exercised this session. Two returned data that would have been
+        silently wrong.
+      </p>
+    </header>
+
+    <h3>Known workings, by distance from Topaz Point</h3>
+    <div class="tscroll">
+      <table>
+        <thead><tr><th>Radius</th><th class="num">USMIN features</th><th>What they are</th></tr></thead>
+        <tbody>
+          <tr><td>&le; 5 km</td><td class="num"><strong>0</strong></td><td>&mdash;</td></tr>
+          <tr><td>&le; 8 km</td><td class="num">6</td><td>Open pit mines; nearest 5.39 km, Dakan Mountain quad</td></tr>
+          <tr><td>&le; 12 km</td><td class="num">17</td><td>Mostly quarries and open pits</td></tr>
+          <tr><td>&le; 20 km</td><td class="num">61</td><td>Only 9 typed &ldquo;Prospect Pit&rdquo; in the whole 55 &times; 44 km box</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p style="font-size:13.5px;color:var(--ink-soft)">
+      Partly expected: USMIN digitises what got <em>mapped</em>, and 1880s hand-dug pits are exactly
+      what did not. It also means the features that do exist are the wrong size class &mdash; a
+      hundred-metre quarry has no pit-and-adjacent-spoil signature to exercise the discriminator,
+      and a USMIN point is a &plusmn;12&ndash;40 m circle against a 2 m target.
+    </p>
+
+    <h3 style="margin-top:8px">Traps found by probing, before a line was written</h3>
+    <div class="traps">
+      <div class="trap">
+        <span class="trap-h">USMIN publishes NAD27</span>
+        <span class="trap-b">
+          The WFS serves EPSG:4267 while the lidar is EPSG:6342 (NAD83 2011). In Colorado that datum
+          shift is tens of metres &mdash; enough that a &ldquo;recall hit&rdquo; would be coincidence.
+        </span>
+        <span class="trap-f">&rarr; assert source CRS, reproject explicitly at the boundary</span>
+      </div>
+      <div class="trap">
+        <span class="trap-h">MRDS ignores <code>bbox</code></span>
+        <span class="trap-b">
+          <code>mrds.json?bbox=&hellip;</code> silently disregarded the filter and served
+          <strong>697 MB</strong> of the entire national dataset.
+        </span>
+        <span class="trap-f">&rarr; verify returned geometry actually falls inside the bbox</span>
+      </div>
+      <div class="trap">
+        <span class="trap-h">An empty 200 is not empty ground</span>
+        <span class="trap-b">
+          TNM returned HTTP 200, no error field, zero items &mdash; for a bbox that had given 160
+          tiles minutes earlier. Reading that as &ldquo;no tiles&rdquo; would skip real ground and
+          report clean coverage.
+        </span>
+        <span class="trap-f">&rarr; distinguish &ldquo;said zero&rdquo; from &ldquo;failed&rdquo;; retry, then raise</span>
+      </div>
+      <div class="trap">
+        <span class="trap-h">Quietly null fields</span>
+        <span class="trap-b">
+          USFS roads returned ten features with every <code>NAME</code> null, because the fields are
+          lowercase. USMIN rejects <code>typeName=points</code>; it wants <code>points-high</code>.
+          Both failed <em>just enough to look like data</em>.
+        </span>
+        <span class="trap-f">&rarr; assert expected fields present and non-null</span>
+      </div>
+    </div>
+  </section>
+
+
+    <h3 style="margin-top:8px">And the ones only implementation could find</h3>
+    <p style="font-size:13.5px;color:var(--ink-soft)">
+      Fifteen defects surfaced during the build. <strong>Every one originated in the plan, not in the
+      code written from it</strong> &mdash; each implementer transcribed faithfully and let review or
+      the live run catch the authoring error. Four boundary guards were also found to be
+      <em>mutation-provably untested</em>, and now bite.
+    </p>
+    <div class="traps">
+      <div class="trap">
+        <span class="trap-h">Permanent 404s retried through a full backoff</span>
+        <span class="trap-b">
+          <code>raise_for_status()</code> sat inside a <code>try</code> catching
+          <code>RequestException</code> &mdash; and <code>HTTPError</code> subclasses it. So every
+          404 was swallowed and retried. Measured against a real 404: <strong>128.8 s</strong> to
+          report, not the 7 s of intended sleep, because each retry also pays the round trip.
+        </span>
+        <span class="trap-f">&rarr; a pure <code>classify_status()</code> seam, testable without mocking</span>
+      </div>
+      <div class="trap">
+        <span class="trap-h">A bbox assertion that contradicted its own query</span>
+        <span class="trap-b">
+          The roads adapter queried with <code>esriSpatialRelIntersects</code> &mdash; which returns a
+          boundary-crossing road <em>in full</em> &mdash; then asserted every vertex lay inside the
+          box. Measured: <strong>967 of 24,980 vertices outside</strong>, across 10 straddling
+          features. It fired on correct data and blocked the corridor entirely.
+        </span>
+        <span class="trap-f">&rarr; assert the filter <em>was applied</em>, within a 1&deg; overhang</span>
+      </div>
+      <div class="trap">
+        <span class="trap-h">The bill included data the design rejects</span>
+        <span class="trap-b">
+          TNM filters by product <em>type</em>, not project, so discovery returned 18 D23 tiles
+          <strong>plus 18 tiles of a 2016 acquisition</strong> the parent spec calls &ldquo;materially
+          weaker.&rdquo; Mixing acquisitions would forfeit the one-sensor/one-season property the
+          whole calibration-transfer argument rests on.
+        </span>
+        <span class="trap-f">&rarr; filter to one acquisition; the 1 m DEM query returns <em>four</em></span>
+      </div>
+      <div class="trap">
+        <span class="trap-h">The delivered DEM is not the CRS the spec claims</span>
+        <span class="trap-b">
+          Every delivered 1 m tile declares <strong>EPSG:26913</strong>, not the EPSG:6342 the
+          point-cloud metadata states. All 11 features failed on the CRS guard &mdash; which was the
+          guard working. Measured consequence: <strong>0.000 m</strong>, since the installed pyproj
+          has no NADCON5 grids and treats the realizations as identical.
+        </span>
+        <span class="trap-f">&rarr; name the real value; a wrong CRS must still fail</span>
+      </div>
+    </div>
+
+  <!-- ============ THE CLIFF ============ -->
+  <section class="sec rule-top">
+    <header>
+      <h2>The measurement everything rests on</h2>
+      <p class="lede">
+        Detector quality is a function of how good the height map is, and the falloff is a cliff, not
+        a slope. This is roadmap M1 &mdash; and it is the reason the DTM step is not a formality.
+      </p>
+    </header>
+    <div class="cliff">
+      <div class="crow">
+        <span class="crow-k">&sigma; 0.05 m</span>
+        <div class="cbars">
+          <div class="cbar cbar-recall"><i style="width:81%"></i></div>
+          <div class="cbar cbar-false"><i style="width:0%"></i></div>
+        </div>
+        <span class="crow-v">4.05/5 &middot; 0/360</span>
+      </div>
+      <div class="crow">
+        <span class="crow-k">&sigma; 0.08 m</span>
+        <div class="cbars">
+          <div class="cbar cbar-recall"><i style="width:57%"></i></div>
+          <div class="cbar cbar-false"><i style="width:4%"></i></div>
+        </div>
+        <span class="crow-v">2.85/5 &middot; 5/120</span>
+      </div>
+      <div class="cliffline"><span>cliff edge</span></div>
+      <div class="crow">
+        <span class="crow-k">&sigma; 0.10 m</span>
+        <div class="cbars">
+          <div class="cbar cbar-recall"><i style="width:49%"></i></div>
+          <div class="cbar cbar-false"><i style="width:25%"></i></div>
+        </div>
+        <span class="crow-v">2.45/5 &middot; 30/120</span>
+      </div>
+      <div class="crow">
+        <span class="crow-k">&sigma; 0.15 m</span>
+        <div class="cbars">
+          <div class="cbar cbar-recall"><i style="width:39%"></i></div>
+          <div class="cbar cbar-false"><i style="width:43%"></i></div>
+        </div>
+        <span class="crow-v">1.95/5 &middot; 51/120</span>
+      </div>
+    </div>
+    <div class="legend">
+      <span><i style="background:var(--accent)"></i>mean recall of 5 planted workings</span>
+      <span><i style="background:var(--open)"></i>false pairings per natural-depression trial</span>
+    </div>
+    <p>
+      At 5 cm the detector is flawless on specificity &mdash; <strong>zero false pairings across 360
+      trials</strong>. By 10 cm specificity is gone. The 3DEP acquisition's <em>tested</em> vertical
+      accuracy is <strong>RMSEz 5.48 cm</strong> on the point cloud and 5.54 cm on the DEM, which is
+      already fractionally the wrong side of the favourable row &mdash; measured on open ground,
+      before we reclassify under canopy.
+    </p>
+    <div class="gate">
+      <span class="gate-h">This is the real gate, and it is a human call</span>
+      <span class="gate-b">
+        The phase (a) exit gate is deliberately <strong>not a numeric threshold</strong>. With a
+        ground-truth set of 5&ndash;20 features, a recall figure can prove the detector broken but
+        cannot prove it good. Any threshold set there would be false precision. The candidate list and
+        its worst false positives get looked at, and the decision to proceed gets made out loud.
+      </span>
+    </div>
+  </section>
+
+  <!-- ============ ROADMAP ============ -->
+  <section class="sec rule-top">
+    <header>
+      <h2>The route from here to the trailhead</h2>
+      <p class="lede">
+        Ordered by dependency, and front-loaded with the cheap checks that can kill bad assumptions
+        before they cost a day.
+      </p>
+    </header>
+    <div class="steps">
+
+      <div class="step">
+        <span class="step-n">00</span>
+        <div class="step-body">
+          <div class="step-h"><h3>Finish the design</h3><span class="chip" data-s="active">here now</span></div>
+          <span class="step-d">
+            Sections 1&ndash;2 approved (scope &amp; artifact; the sources layer). Remaining: the DTM
+            and SMRF experiment, detection plus land status, and the field export. Then the spec gets
+            written, self-reviewed, and reviewed by you before any plan exists.
+          </span>
+          <span class="step-m">terminal state &rarr; superpowers:writing-plans</span>
+        </div>
+      </div>
+
+      <div class="step">
+        <span class="step-n">01</span>
+        <div class="step-body">
+          <div class="step-h"><h3>The free sanity check</h3><span class="chip" data-s="open">half a day</span></div>
+          <span class="step-d">
+            Point the detector at the 6 mapped features on the Dakan Mountain and Devils Head quads
+            using the delivered 1 m DEM streamed over <code>/vsicurl</code>. No download, no PDAL. If
+            it cannot see a hundred-metre open-pit mine, something is broken and we learn it now.
+          </span>
+          <span class="step-m">proves broken, cannot prove good &middot; roadmap C2 pulled early</span>
+        </div>
+      </div>
+
+      <div class="step">
+        <span class="step-n">02</span>
+        <div class="step-body">
+          <div class="step-h"><h3>Build <code>sources/</code></h3><span class="chip" data-s="open">largest single piece</span></div>
+          <span class="step-d">
+            Six adapters, each asserting its CRS at the boundary and reprojecting explicitly. All four
+            traps above become tests that bite &mdash; including a recorded empty-200 from TNM and a
+            recorded NAD27 USMIN response.
+          </span>
+          <span class="step-m">tested against recorded responses at the boundary only; no internal mocking</span>
+        </div>
+      </div>
+
+      <div class="step">
+        <span class="step-n">03</span>
+        <div class="step-body">
+          <div class="step-h"><h3>Derive the corridor, then ask before downloading</h3></div>
+          <span class="step-d">
+            FSR 300 centreline &rarr; 400 m buffer &rarr; intersect the 1 km LPC grid &rarr; report
+            tile count and GB &rarr; wait. Tile selection is arithmetic from the grid, so a TNM outage
+            cannot silently shrink the AOI.
+          </span>
+          <span class="step-m">hard gate, per ADR 0001</span>
+        </div>
+      </div>
+
+      <div class="step">
+        <span class="step-n">04</span>
+        <div class="step-body">
+          <div class="step-h"><h3>Ground reclassification and the DTM experiment</h3><span class="chip" data-s="active">the real work</span></div>
+          <span class="step-d">
+            PDAL SMRF at 0.5 m, and a <em>bounded</em> comparison &mdash; two or three parameter sets
+            scored on recovery of known pits, not the full sweep. Enough to know which side of the
+            5 cm cliff we landed on.
+          </span>
+          <span class="step-m">roadmap M1, scoped down &middot; PDAL 2.10.2 installed and SMRF confirmed</span>
+        </div>
+      </div>
+
+      <div class="step">
+        <span class="step-n">05</span>
+        <div class="step-body">
+          <div class="step-h"><h3>Detect, attribute, and place the transects</h3></div>
+          <span class="step-d">
+            Run the existing detector over the corridor. Attribute each candidate with
+            <code>collect_status</code> &mdash; after detection, never masking before it, because
+            workings inside closed ground are still calibration data. Then place 3&ndash;4 strips
+            where candidate density and walk-in actually favour a day's work.
+          </span>
+          <span class="step-m">landstatus/ and targets/ land here</span>
+        </div>
+      </div>
+
+      <div class="step">
+        <span class="step-n">06</span>
+        <div class="step-body">
+          <div class="step-h"><h3>Export the field kit</h3></div>
+          <span class="step-d">
+            <code>targets.gpkg</code>, <code>field.gpx</code>, and the printed cards and recording
+            sheets. This is where the prediction gets composed from the candidate's own geometry.
+          </span>
+        </div>
+      </div>
+
+      <div class="step">
+        <span class="step-n">07</span>
+        <div class="step-body">
+          <div class="step-h"><h3>Walk it</h3><span class="chip" data-s="done">the point of all this</span></div>
+          <span class="step-d">
+            Cover each strip exhaustively. Record everything, flagged or not. Come back with recall,
+            specificity, and the register's first real labels.
+          </span>
+        </div>
+      </div>
+
+      <div class="step">
+        <span class="step-n">08</span>
+        <div class="step-body">
+          <div class="step-h"><h3>Adjudicate, and only then argue the gate</h3></div>
+          <span class="step-d">
+            Field results into the register. If the detector holds up, phase (b) becomes arguable
+            &mdash; and roadmap G5 (overlap buffer) and C13 (the performance hoist) become blockers
+            that must be settled before any tiled run.
+          </span>
+          <span class="step-m">roadmap M4 would make this frictionless; deferred for now</span>
+        </div>
+      </div>
+
+    </div>
+  </section>
+
+  <!-- ============ DEFERRED ============ -->
+  <section class="sec rule-top">
+    <header>
+      <h2>Knowingly not doing</h2>
+      <p class="lede">
+        Recorded so a simplification nobody wrote down does not become an assumption nobody questions.
+      </p>
+    </header>
+    <div class="tscroll">
+      <table>
+        <thead><tr><th>Item</th><th>Why it waits</th><th>Trigger</th></tr></thead>
+        <tbody>
+          <tr>
+            <td><code>evidence/</code> + <code>rank/</code></td>
+            <td>This trip tests the detector, not the geological prospectivity model. Ranking by detection quality and coverage confidence is enough over 9 km&sup2;.</td>
+            <td>Before phase (b) output is trusted</td>
+          </tr>
+          <tr>
+            <td>G2 &mdash; novelty term</td>
+            <td>Every evidence layer rewards proximity to known localities, so the top of the list is ground already stripped. Correct for calibration, wrong for the real goal.</td>
+            <td>Before phase (b) is taken seriously</td>
+          </tr>
+          <tr>
+            <td>G5 &mdash; overlap buffer</td>
+            <td>Its failure mode &mdash; a pit detected but silently unpaired because its spoil fell outside the window &mdash; only exists once the AOI is tiled. One corridor is one window.</td>
+            <td>Before any tiled run</td>
+          </tr>
+          <tr>
+            <td>C13 &mdash; hoist the relief model</td>
+            <td>Costs seconds on one district against roughly 8 hours across the batholith.</td>
+            <td>Before any batholith-wide run</td>
+          </tr>
+          <tr>
+            <td><strong>G6 &mdash; the exit gate is unargued</strong></td>
+            <td>Recorded as a <em>gap</em>, not a concession. The desk check proved the pipeline but could not test recall: the only nearby mapped features are 100+ m open pits that <code>max_diameter_m</code> rejects by design.</td>
+            <td>Needs features inside the 1&ndash;30 m window</td>
+          </tr>
+          <tr>
+            <td>C14&ndash;C18 &mdash; five new concessions</td>
+            <td>Tile identity from the discovery API rather than a synthesised filename; roads verifying filter-applied not containment; the two NAD83 realizations treated as interchangeable; the road reach check measuring one path; one exception taxonomy nit.</td>
+            <td>Each carries its own trigger in the roadmap</td>
+          </tr>
+          <tr>
+            <td>M3 &mdash; georeferencing historical quads</td>
+            <td>Would yield few labels at &plusmn;12&ndash;40 m accuracy against a 2 m target. The transect walk produces better ground truth for less work.</td>
+            <td>If transects prove insufficient</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- ============ BEFORE YOU GO ============ -->
+  <section class="sec rule-top">
+    <header>
+      <h2>Before you go</h2>
+      <p class="lede">
+        From the Forest Service's own guidance for this forest, June 2019.
+      </p>
+    </header>
+    <div class="traps" style="grid-template-columns:repeat(auto-fit,minmax(260px,1fr))">
+      <div class="trap" style="border-left-color:var(--active)">
+        <span class="trap-h">There is no published poundage for this forest</span>
+        <span class="trap-b">
+          The standard is qualitative: <em>small quantities, personal use, no significant surface
+          disturbance</em>. The widely-quoted 25 lb/day &amp; 250 lb/year figure is a <strong>BLM</strong>
+          rule and does not apply to National Forest land.
+        </span>
+        <span class="trap-f">&rarr; one call to South Platte Ranger District, (303) 275-5610</span>
+      </div>
+      <div class="trap" style="border-left-color:var(--open)">
+        <span class="trap-h">Historical sites are closed to collecting</span>
+        <span class="trap-b">
+          Excluded areas include historical and archaeological sites, campgrounds, administrative
+          sites, and withdrawn ground. If the detector works and you find a genuine 1880s working,
+          that is look-and-photograph.
+        </span>
+        <span class="trap-f">&rarr; modern collector holes and open ground are a different matter</span>
+      </div>
+      <div class="trap" style="border-left-color:var(--accent)">
+        <span class="trap-h">Hand tools, and stay on the road</span>
+        <span class="trap-b">
+          A Notice of Intent is required to use power equipment for excavation, drive off public roads
+          or trails, or clear vegetation. None of which a transect survey needs.
+        </span>
+        <span class="trap-f">&rarr; refill and revegetate any excavation, no matter how small</span>
+      </div>
+      <div class="trap" style="border-left-color:var(--later)">
+        <span class="trap-h">The picnic ground may be the one spot you cannot dig</span>
+        <span class="trap-b">
+          Topaz Point is a developed recreation site. The exclusion list names campgrounds, not picnic
+          grounds &mdash; but a ranger could reasonably read it across. Worth asking on the same call.
+        </span>
+        <span class="trap-f">&rarr; an argument for the corridor, which is what you chose anyway</span>
+      </div>
+    </div>
+  </section>
+
+  <div class="foot">
+    <span>main @ bab1e7e</span>
+    <span>171 tests green</span>
+    <span>42 commits unpushed</span>
+    <span>Python 3.12.13</span>
+    <span>rasterio 1.5.0 &middot; pyproj 3.7.2</span>
+    <span>PDAL 2.10.2 &mdash; unused until Plan 2</span>
+  </div>
+
+</div>
